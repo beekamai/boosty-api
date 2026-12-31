@@ -111,6 +111,13 @@ export class EditedPost extends BaseObject {
     wait_video: boolean = false;
     declare publish_time?: number;
     declare advertiser_info?: string;
+    declare subscription_level_id?: number;
+    declare poll_id?: number;
+    declare deny_reactions?: boolean;
+    declare is_showcase_visible?: boolean;
+    declare has_ai_content?: boolean;
+    declare has_ai_content_by_moderator?: boolean;
+    declare bundle_ids?: string[];
 }
 
 export class NewPost extends EditedPost {

@@ -131,6 +131,13 @@ export class PostsResource extends BaseResource {
             wait_video: p.wait_video,
             publish_time: p.publish_time,
             advertiser_info: p.advertiser_info,
+            subscription_level_id: p.subscription_level_id,
+            poll_id: p.poll_id,
+            deny_reactions: p.deny_reactions,
+            is_showcase_visible: p.is_showcase_visible,
+            has_ai_content: p.has_ai_content,
+            has_ai_content_by_moderator: p.has_ai_content_by_moderator,
+            bundle_ids: p.bundle_ids,
         };
         if (isNew) form.has_chat = (p as NewPost).has_chat;
         return form;
