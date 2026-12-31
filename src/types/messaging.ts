@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BaseUser } from "./users";
 import type { ContentItem } from "./content";
@@ -93,10 +94,10 @@ export class MessagesResponse extends BaseObject {
     declare data: Message[];
     declare extra?: MessagesResponseExtra;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((m: any) => new Message(m));
-        if (data.extra) this.extra = new MessagesResponseExtra(data.extra);
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Message);
+        if (data?.extra) this.extra = new MessagesResponseExtra(data.extra);
     }
 }
 
@@ -157,8 +158,8 @@ export class DialogsResponse extends BaseObject {
     declare data: Dialog[];
     declare extra?: { offset?: number; total?: number };
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((d: any) => new Dialog(d));
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Dialog);
     }
 }

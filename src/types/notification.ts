@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BaseUser } from "./users";
 import { SubscriptionLevel } from "./subscription";
@@ -45,7 +46,7 @@ export class NotificationsResponse extends BaseObject {
     constructor(data: Record<string, any> | null = {}) {
         super(data ?? {});
         const feed = data?.data?.notificationStandalone ?? {};
-        this.events = (Array.isArray(feed.events) ? feed.events : []).map((e: any) => new Notification(e));
+        this.events = listItems(feed.events, Notification);
         if (feed.count) this.count = feed.count;
         if (feed.updateTime !== undefined) this.updateTime = feed.updateTime;
     }

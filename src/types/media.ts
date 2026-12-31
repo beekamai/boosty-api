@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import type { Audio, Image, Video } from "./media-types";
 import type { TeaserContent } from "./teaser";
@@ -15,9 +16,9 @@ export class MediaAlbumsResponse extends BaseObject {
     declare data: MediaAlbum[];
     declare extra?: { isLast?: boolean; offset?: string };
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((a: any) => new MediaAlbum(a));
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, MediaAlbum);
     }
 }
 
@@ -49,9 +50,9 @@ export class MediaPostsResponse extends BaseObject {
     declare data: MediaPost[];
     declare extra?: { isLast?: boolean; offset?: string };
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
         // The API wraps the list: { data: { mediaPosts: [...] }, extra }
-        this.data = (data.data?.mediaPosts ?? []).map((m: any) => new MediaPost(m));
+        this.data = listItems(data?.data?.mediaPosts, MediaPost);
     }
 }

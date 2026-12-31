@@ -62,8 +62,7 @@ export class CommentsResource extends BaseResource {
         const json = await this.core.request("POST", apiPath`/v1/blog/${blogName}/post/${postId}/comment/`, {
             form: {
                 data: JSON.stringify(data),
-                reply_to_id: options.replyToId,
-                reply_id: options.replyId,
+                reply_id: options.replyId ?? options.replyToId,
             },
         });
         return new Comment(json);

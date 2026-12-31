@@ -50,10 +50,10 @@ export class BlogResource extends BaseResource {
      */
     async subscriptionLevels(
         blogName: string,
-        options: { showFreeLevel?: boolean } = {}
+        options: { showFreeLevel?: boolean; showDeleted?: boolean } = {}
     ): Promise<SubscriptionLevelsResponse> {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogName}/subscription_level/`, {
-            params: { show_free_level: options.showFreeLevel },
+            params: { show_free_level: options.showFreeLevel, show_deleted: options.showDeleted },
         });
         return new SubscriptionLevelsResponse(json);
     }

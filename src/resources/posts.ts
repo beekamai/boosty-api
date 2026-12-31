@@ -14,6 +14,8 @@ export interface ListPostsOptions {
     offset?: string;
     commentsLimit?: number;
     replyLimit?: number;
+    onlyAllowed?: boolean;
+    order?: string;
     fromTs?: number;
     toTs?: number;
     levelId?: number;
@@ -33,6 +35,8 @@ export class PostsResource extends BaseResource {
                 offset: options.offset,
                 comments_limit: options.commentsLimit,
                 reply_limit: options.replyLimit,
+                is_only_allowed: options.onlyAllowed,
+                order: options.order,
                 from_ts: options.fromTs,
                 to_ts: options.toTs,
                 level_id: options.levelId,
@@ -70,7 +74,7 @@ export class PostsResource extends BaseResource {
     }
 
     /**
-     * Update a post.
+     * Update a post. Send the full editor state for PUT. Explicit empty arrays clear body or teaser.
      * @verified path PUT /v1/blog/{blog}/post/{postId}
      * @experimental body format — see create().
      */
@@ -114,18 +118,27 @@ export class PostsResource extends BaseResource {
         const json = await this.core.request(
             "PUT",
             apiPath`/v1/blog/${blogName}/post/${postId}/deferred_access`,
-            { json: { ...edited } }
+            {
+                form: {
+                    price: edited.price,
+                    apply_time: edited.applyTime,
+                    deny_comments: edited.isCommentsDenied,
+                    deny_reactions: edited.reactionsDisabled,
+                    is_showcase_visible: edited.isShowcaseVisible,
+                    subscription_level_id: edited.subscriptionLevelId,
+                },
+            }
         );
-        return new DeferredAccess(json?.data ?? json);
+        return new DeferredAccessResponse(json).data;
     }
 
     /** Builds the post body for a form request: complex fields are serialized into JSON strings. */
     private buildPostForm(p: EditedPost | NewPost, isNew: boolean): Record<string, unknown> {
         const form: Record<string, unknown> = {
             title: p.title,
-            data: JSON.stringify(p.data ?? []),
+            data: JSON.stringify(p.data ?? (isNew ? [] : undefined)),
             price: p.price,
-            teaser_data: JSON.stringify(p.teaser_data ?? []),
+            teaser_data: JSON.stringify(p.teaser_data ?? (isNew ? [] : undefined)),
             tags: p.tags,
             deny_comments: p.deny_comments,
             wait_video: p.wait_video,

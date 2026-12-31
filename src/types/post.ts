@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BlogUser } from "./users";
 import { Content, ContentItem } from "./content";
@@ -71,7 +72,8 @@ export class Post extends BaseObject {
     declare frame?: Record<string, any> | null;
 
     constructor(data: Record<string, any> = {}) {
-        super(data);
+        const { text, url, ...fields } = data;
+        super(fields);
         // Instantiate the nested comment list so its items become Comment models.
         if (data.comments) this.comments = new CommentsResponse(data.comments);
     }
@@ -104,21 +106,25 @@ export class PostsResponse extends BaseObject {
     declare data?: Post[];
     declare extra?: PostsResponseExtra;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((p: any) => new Post(p));
-        if (data.extra) this.extra = new PostsResponseExtra(data.extra);
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Post);
+        if (data?.extra) this.extra = new PostsResponseExtra(data.extra);
     }
 }
 
 export class EditedPost extends BaseObject {
-    title: string = "";
+    constructor(data: Record<string, any> = {}) {
+        super({ title: "", price: 300, tags: "", deny_comments: false, wait_video: false, ...data });
+    }
+
+    declare title: string;
     declare data?: Content[];
-    price: number = 300;
+    declare price: number;
     declare teaser_data?: TeaserContent[];
-    tags: string = "";
-    deny_comments: boolean = false;
-    wait_video: boolean = false;
+    declare tags: string;
+    declare deny_comments: boolean;
+    declare wait_video: boolean;
     declare publish_time?: number;
     declare advertiser_info?: string;
     declare subscription_level_id?: number;
@@ -131,5 +137,9 @@ export class EditedPost extends BaseObject {
 }
 
 export class NewPost extends EditedPost {
-    has_chat: boolean = false;
+    declare has_chat: boolean;
+
+    constructor(data: Record<string, any> = {}) {
+        super({ has_chat: false, ...data });
+    }
 }

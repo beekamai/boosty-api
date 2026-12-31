@@ -1,7 +1,19 @@
 /* resources/feed.ts — general feed and search. */
-import { BaseResource } from "../http";
+import { BaseResource, commaList } from "../http";
 import { PostsResponse } from "../types/post";
 import { SearchBlogsResponse } from "../types/blog";
+
+export interface FeedPostsOptions {
+    limit?: number;
+    offset?: string;
+    onlyAllowed?: boolean;
+    onlyFree?: boolean;
+    onlyBought?: boolean;
+    commentsLimit?: number;
+    fromTs?: number;
+    toTs?: number;
+    tagIds?: number[];
+}
 
 export class FeedResource extends BaseResource {
     /**
@@ -10,18 +22,24 @@ export class FeedResource extends BaseResource {
      *   The response has the shape `{ data: { posts, blogs, counters }, extra }` — we normalize it to PostsResponse,
      *   extracting `data.posts`. The raw `blogs`/`counters` are available via `feed.postsRaw()`.
      */
-    async posts(options: { limit?: number; offset?: string; onlyAllowed?: boolean } = {}): Promise<PostsResponse> {
+    async posts(options: FeedPostsOptions = {}): Promise<PostsResponse> {
         const json = await this.postsRaw(options);
         return new PostsResponse({ data: json?.data?.posts ?? [], extra: json?.extra });
     }
 
     /** Raw feed response `{ data: { posts, blogs, counters }, extra }`. @verified */
-    async postsRaw(options: { limit?: number; offset?: string; onlyAllowed?: boolean } = {}): Promise<any> {
+    async postsRaw(options: FeedPostsOptions = {}): Promise<any> {
         return this.core.request("GET", `/v1/feed/post/`, {
             params: {
                 limit: options.limit,
                 offset: options.offset,
-                only_allowed: options.onlyAllowed,
+                only_allowed: options.onlyAllowed ?? false,
+                is_only_free: options.onlyFree,
+                only_bought: options.onlyBought,
+                comments_limit: options.commentsLimit,
+                from_ts: options.fromTs,
+                to_ts: options.toTs,
+                tags_ids: commaList(options.tagIds),
             },
         });
     }

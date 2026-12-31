@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BaseUser } from "./users";
 
@@ -8,8 +9,8 @@ export class BlacklistedUser extends BaseUser {
 export class BlacklistResponse extends BaseObject {
     declare data: BlacklistedUser[];
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((u: any) => new BlacklistedUser(u));
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, BlacklistedUser);
     }
 }

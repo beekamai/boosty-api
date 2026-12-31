@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BaseUser } from "./users";
 import type { SubscriptionLevel } from "./subscription";
@@ -31,8 +32,8 @@ export class SubscribersResponse extends BaseObject {
     declare offset?: number | string;
     declare limit?: number;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((s: any) => new Subscriber(s));
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Subscriber);
     }
 }
