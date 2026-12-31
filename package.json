@@ -1,7 +1,7 @@
 {
   "name": "boosty-api",
-  "version": "0.2.0",
-  "description": "Unofficial TypeScript client for the internal Boosty (boosty.to) API. Full endpoint coverage, works on Bun and Node.",
+  "version": "0.5.0",
+  "description": "Unofficial TypeScript client for the internal Boosty (boosty.to) API. Posts, comments, messaging, account, blog statistics and income; works on Bun and Node.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -11,7 +11,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
-    }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "boosty-api": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -44,11 +48,17 @@
     "build": "tsup",
     "prepublishOnly": "bun run build"
   },
-  "optionalDependencies": {
-    "puppeteer": "^23.0.0"
+  "peerDependencies": {
+    "puppeteer": ">=23"
+  },
+  "peerDependenciesMeta": {
+    "puppeteer": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/bun": "^1.1.0",
+    "puppeteer": "^25.0.0",
     "tsup": "^8.0.0",
     "typescript": "^5.6.0"
   },
