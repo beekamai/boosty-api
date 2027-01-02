@@ -8,6 +8,7 @@ import { Poll } from "./poll";
 import { ReactionCounter, Reactions } from "./reactions";
 import { DonatorsResponse } from "./donator";
 import { TeaserContent } from "./teaser";
+import { DeferredAccess } from "./deferred-access";
 import { Counter } from "./counters";
 import { API } from "../client";
 import { renderText, Entity } from "../utils/post";
@@ -70,8 +71,11 @@ export class Post extends BaseObject {
     declare currencyDonations?: Currency;
     declare bundleIds?: string[];
     declare frame?: Record<string, any> | null;
+    declare hasAIContent?: boolean;
+    declare forbiddenChangeHasAIContent?: boolean;
 
     constructor(data: Record<string, any> = {}) {
+        // `text` and `url` are computed below: assigning to a getter throws
         const { text, url, ...fields } = data;
         super(fields);
         // Instantiate the nested comment list so its items become Comment models.
@@ -97,6 +101,16 @@ export class Post extends BaseObject {
     }
 }
 
+/** The unpublished post of a blog. There is one per blog. */
+export class PostDraft extends Post {
+    declare deferredAccess: DeferredAccess | null;
+
+    constructor(data: Record<string, any> = {}) {
+        super(data);
+        this.deferredAccess = data.deferredAccess ? new DeferredAccess(data.deferredAccess) : null;
+    }
+}
+
 export class PostsResponseExtra extends BaseObject {
     declare isLast?: boolean;
     declare offset?: string;
@@ -113,9 +127,39 @@ export class PostsResponse extends BaseObject {
     }
 }
 
+/** Full state of an existing post. It has no defaults: one would overwrite the price or reopen the comments. */
 export class EditedPost extends BaseObject {
-    constructor(data: Record<string, any> = {}) {
-        super({ title: "", price: 300, tags: "", deny_comments: false, wait_video: false, ...data });
+    /**
+     * The state of a post as read from the API, with `changes` on top, named like the fields of this class.
+     * @throws TypeError for a post read without access (its body comes empty, and saving it would erase the text)
+     *   and for a change under another name, e.g. `publishTime` instead of `publish_time`.
+     */
+    static fromPost(post: Post, changes: Partial<EditedPost> = {}): EditedPost {
+        if (post.hasAccess === false) throw new TypeError("This post was read without access to its body: read it as the author");
+
+        const state: Record<string, unknown> = {
+            title: post.title,
+            data: post.data,
+            price: post.price,
+            teaser_data: post.teaser,
+            tags: post.tags?.map((tag) => tag.title).join(","),
+            deny_comments: post.isCommentsDenied,
+            wait_video: post.isWaitingVideo,
+            publish_time: post.publishTime,
+            advertiser_info: post.advertiserInfo,
+            // The API leaves the key out when there is no level
+            subscription_level_id: post.subscriptionLevel ? post.subscriptionLevel.id : null,
+            poll_id: post.poll?.id,
+            deny_reactions: post.reactionsDisabled,
+            is_showcase_visible: post.isShowcaseVisible,
+            has_ai_content: post.hasAIContent,
+            has_ai_content_by_moderator: undefined,
+            bundle_ids: post.bundleIds,
+        };
+        const unknown = Object.keys(changes).filter((key) => !(key in state));
+        if (unknown.length) throw new TypeError(`Unexpected ${unknown.join(", ")}: EditedPost has no such field`);
+
+        return new EditedPost({ ...state, ...changes });
     }
 
     declare title: string;
@@ -127,7 +171,8 @@ export class EditedPost extends BaseObject {
     declare wait_video: boolean;
     declare publish_time?: number;
     declare advertiser_info?: string;
-    declare subscription_level_id?: number;
+    /** `null` for no level. `posts.update` refuses to guess it. */
+    declare subscription_level_id?: number | null;
     declare poll_id?: number;
     declare deny_reactions?: boolean;
     declare is_showcase_visible?: boolean;
@@ -136,10 +181,11 @@ export class EditedPost extends BaseObject {
     declare bundle_ids?: string[];
 }
 
+/** A post to create. Fields left out get the defaults of the constructor, price 300 included. */
 export class NewPost extends EditedPost {
     declare has_chat: boolean;
 
     constructor(data: Record<string, any> = {}) {
-        super({ has_chat: false, ...data });
+        super({ title: "", price: 300, tags: "", deny_comments: false, wait_video: false, has_chat: false, ...data });
     }
 }

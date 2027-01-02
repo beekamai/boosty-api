@@ -37,6 +37,7 @@ export * from "./types/income";
 export * from "./types/stats";
 export * from "./types/search";
 export * from "./types/target";
+export * from "./types/bundle";
 export type { SaleType, SalesSortBy, SalesOrder, SalesListOptions } from "./resources/income";
 export type { StatPeriod, StatSourceType, SourceStatOptions, StatEventsOptions, ReportType } from "./resources/stats";
 export type { FeedPostsOptions } from "./resources/feed";

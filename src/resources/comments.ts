@@ -1,6 +1,7 @@
 /* resources/comments.ts — comments and replies. */
 import { BaseResource, apiPath } from "../http";
 import { Comment, CommentsResponse, RepliesResponse } from "../types/comment";
+import { listBody } from "../types/list";
 import type { ReactionName } from "../types/reactions";
 
 export interface ListCommentsOptions {
@@ -25,7 +26,7 @@ export class CommentsResource extends BaseResource {
                 order: options.order,
             },
         });
-        return new CommentsResponse(json);
+        return new CommentsResponse(listBody(json, "data"));
     }
 
     /**
@@ -45,13 +46,14 @@ export class CommentsResource extends BaseResource {
             apiPath`/v1/blog/${blogName}/post/${postId}/comment/`,
             { params: { parent_id: parentIntId, offset: options.offset, limit: options.limit, order: options.order } }
         );
-        return new RepliesResponse(json);
+        return new RepliesResponse(listBody(json, "data"));
     }
 
     /**
-     * Create a comment (or a reply if replyToId is passed).
+     * Create a comment, or a reply if `replyId` is passed.
      * @experimental POST /v1/blog/{blog}/post/{postId}/comment/ — verify the body format on traffic.
      * @param data comment content blocks (same as a post: text/link/image/smile).
+     * @param options.replyId `intId` of the parent comment; `replyToId` is its older name.
      */
     async create(
         blogName: string,
@@ -65,7 +67,37 @@ export class CommentsResource extends BaseResource {
                 reply_id: options.replyId ?? options.replyToId,
             },
         });
-        return new Comment(json);
+        return new Comment(json ?? {});
+    }
+
+    /**
+     * Replace the content of your comment.
+     * @experimental PUT /v1/blog/{blog}/post/{postId}/comment/{commentId}, from the web client
+     * @param commentId uuid `id` of the comment, not its `intId`.
+     */
+    async update(blogName: string, postId: string, commentId: string, data: unknown[]): Promise<Comment> {
+        const json = await this.core.request("PUT", apiPath`/v1/blog/${blogName}/post/${postId}/comment/${commentId}`, {
+            form: { data: JSON.stringify(data) },
+        });
+        return new Comment(json ?? {});
+    }
+
+    /**
+     * Delete a comment. `restore` brings it back.
+     * @experimental DELETE /v1/blog/{blog}/post/{postId}/comment/{commentId}, from the web client
+     */
+    async delete(blogName: string, postId: string, commentId: string): Promise<true> {
+        await this.core.request("DELETE", apiPath`/v1/blog/${blogName}/post/${postId}/comment/${commentId}`);
+        return true;
+    }
+
+    /**
+     * Restore a deleted comment.
+     * @experimental PUT /v1/blog/{blog}/post/{postId}/comment/{commentId}/restore, from the web client
+     */
+    async restore(blogName: string, postId: string, commentId: string): Promise<Comment> {
+        const json = await this.core.request("PUT", apiPath`/v1/blog/${blogName}/post/${postId}/comment/${commentId}/restore`);
+        return new Comment(json ?? {});
     }
 
     /**

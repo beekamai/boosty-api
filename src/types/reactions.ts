@@ -6,9 +6,9 @@ import { BaseObject } from "./base";
  */
 export type ReactionName =
     | "like" | "dislike" | "fire" | "heart" | "laugh" | "laught" | "wonder" | "sad" | "angry"
-    | "funny" | "check" | "thinking" | "clown" | "swearing" | "applause" | "call-me" | "cold"
+    | "funny" | "check" | "thinking" | "clown" | "moai" | "swearing" | "applause" | "call-me" | "cold"
     | "eggplant" | "blowing-up" | "scream" | "crown" | "diamond" | "melting" | "money" | "nausea"
-    | "confetti" | "banana" | "peach" | "pizza" | "love" | "rocket" | "splash" | "lightning"
+    | "confetti" | "banana" | "peach" | "pizza" | "skull" | "love" | "rocket" | "splash" | "lightning"
     | "cry" | "folded-hands"
     | (string & {});
 

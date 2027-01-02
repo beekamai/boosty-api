@@ -1,17 +1,27 @@
 import { BaseObject } from "./base";
+import type { SubscriptionLevel } from "./subscription";
 
-/** Request body for updating deferred access to a post. */
+/** Deferred access settings to save. The level has to be stated: `subscriptionLevelId`, or `subscriptionLevel` as read. */
 export class EditedDeferredAccess extends BaseObject {
     declare isCommentsDenied: boolean;
     declare price: number;
     declare applyTime: number;
     declare reactionsDisabled?: boolean;
     declare isShowcaseVisible?: boolean;
-    declare subscriptionLevelId?: number;
+    /** `null` for no level. Wins over `subscriptionLevel`. */
+    declare subscriptionLevelId?: number | null;
+    /** The level as the API returns it, so that read settings can be changed and sent back. */
+    declare subscriptionLevel?: SubscriptionLevel | null;
 }
 
+/** Deferred access settings as read from the API. */
 export class DeferredAccess extends EditedDeferredAccess {
     declare post?: { id: string };
+
+    constructor(data: Record<string, any> = {}) {
+        // For posts the API leaves the key out when there is no level: stated here, so that read settings can be saved back
+        super({ subscriptionLevel: null, ...data });
+    }
 }
 
 export class DeferredAccessResponse extends BaseObject {
@@ -19,7 +29,8 @@ export class DeferredAccessResponse extends BaseObject {
 
     constructor(data: Record<string, any> | null = {}) {
         super(data ?? {});
-        const value = data && "data" in data ? data.data : data;
-        this.data = new DeferredAccess((value && "deferredAccess" in value ? value.deferredAccess : value) ?? {});
+        const value = data?.data ?? data;
+        const settings = value?.deferredAccess === undefined ? value : value.deferredAccess;
+        this.data = new DeferredAccess(settings && typeof settings === "object" ? settings : {});
     }
 }
