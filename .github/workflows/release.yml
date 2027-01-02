@@ -1,0 +1,139 @@
+name: Release
+
+# To release: bump `version` in package.json, describe it in CHANGELOG.md, merge to main. The version goes to npm
+# and the changelog section becomes the GitHub release. While the version is already out, this does nothing.
+#
+# npm trusts this workflow by file name (npmjs.com, package settings, Trusted Publisher), so there is no npm token
+# to leak or rotate, and renaming the file breaks publishing.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A running release is never cancelled halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Runs dependencies' code, so it gets no right to publish: it only hands the tarball over.
+  build:
+    name: Build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: What is left to do for this version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unsupported version in package.json"; exit 1; }
+
+          # Only a 404 means "not out yet": a registry outage must not look like a new version.
+          missing() {
+            case "$1" in
+              200) echo false ;;
+              404) echo true ;;
+              *) echo "::error::Unexpected HTTP $1 from $2" >&2; return 1 ;;
+            esac
+          }
+          npm_status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://registry.npmjs.org/boosty-api/$version")
+          publish=$(missing "$npm_status" npm)
+          gh_status=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$version")
+          release=$(missing "$gh_status" GitHub)
+
+          { echo "version=$version"; echo "publish=$publish"; echo "release=$release"; } >> "$GITHUB_OUTPUT"
+          echo "v$version: publish to npm: $publish, create the GitHub release: $release" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Release notes
+        if: steps.plan.outputs.publish == 'true' || steps.plan.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          mkdir -p out
+          awk -v heading="## $VERSION" '$0 == heading { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > out/notes.md
+          grep -q '[^[:space:]]' out/notes.md || { echo "::error file=CHANGELOG.md::No section \"## $VERSION\""; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          bun-version: '1.4'
+
+      - name: Check, build and pack
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+          bun run build
+          npm pack --ignore-scripts --pack-destination out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.publish == 'true' || steps.plan.outputs.release == 'true'
+        with:
+          name: release
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to npm
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # npm exchanges it for a one-time publishing token
+    steps:
+      # Trusted publishing needs npm 11.5.1+, which comes with Node 24.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Publish
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: npm publish "./boosty-api-$VERSION.tgz" --ignore-scripts --access public
+
+  github-release:
+    name: GitHub release
+    needs: [build, publish]
+    # Also runs when npm already has the version but the release is missing, e.g. after a half-failed run.
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.release == 'true' &&
+      (needs.publish.result == 'success' || needs.build.outputs.publish == 'false')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: >-
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "v$VERSION" --notes-file notes.md

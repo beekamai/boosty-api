@@ -33,7 +33,7 @@ jobs:
       # puppeteer is a dev dependency, needed here only for its types;
       # without this the install pulls a ~150 MB Chromium.
       - name: Install
-        run: bun install
+        run: bun install --frozen-lockfile
         env:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
 
@@ -112,7 +112,7 @@ jobs:
       # they get read line by line before merge.
       - name: Sensitive paths
         run: |
-          hits=$(grep -E '^(package\.json|tsconfig\.json|tsup\.config\.ts|bunfig\.toml|\.github/)' "$RUNNER_TEMP/changed.txt" || true)
+          hits=$(grep -E '^(package\.json|bun\.lock|tsconfig\.json|tsup\.config\.ts|bunfig\.toml|\.github/)' "$RUNNER_TEMP/changed.txt" || true)
           if [ -n "$hits" ]; then
             echo "$hits" | while IFS= read -r f; do echo "::warning file=$f::Build, dependency or CI config changed: review by hand"; done
             { echo "### Sensitive paths changed"; echo; echo "$hits" | sed 's/^/- `/; s/$/`/'; } >> "$GITHUB_STEP_SUMMARY"
