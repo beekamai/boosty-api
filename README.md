@@ -23,7 +23,7 @@ side (sales, donations, holds, payouts). It does not wrap every route the Boosty
 
 ### Features
 
-- 📦 **Resource namespaces** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`, `api.bundles`.
+- 📦 **Resource namespaces** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`, `api.bundles`, `api.promos`, `api.showcase`, `api.catalog`, `api.streams`.
 - 📊 **Creator dashboard** — `api.stats` and `api.income` read everything the Boosty statistics and payouts pages show.
 - 🔓 **Anonymous mode** — public posts/comments/profile work without a token.
 - 🔐 **Easy auth** — `npx boosty-api login` (browser or a pasted Cookie header), `Auth.fromTokens` for servers; tokens refresh before expiry and after a 401.
@@ -96,6 +96,10 @@ const auth = Auth.fromTokens(
 const api = new API({ auth });
 ```
 
+Several processes may share one `auth.json`: they refresh in turn and pick up each other's tokens. The turn is kept by
+`auth.json.lock` next to the file, so in Docker mount the folder, not the single file. With `fromTokens` there is no
+shared store to re-read: keep one process per session.
+
 Tokens are refreshed before they expire and after a 401, and concurrent requests share one refresh.
 Until the new set is stored, requests fail with `TokenPersistError` and storing is retried before each
 one. Without `onRefresh` the refreshed tokens live in memory only, and a warning says so. `auth.tokens`
@@ -111,17 +115,23 @@ returns the current set at any time.
 |---|---|---|
 | `posts` | reads: `list` `get` `getDraft` `getDeferredAccess`; writes: `create` `update` `delete` `pin` `unpin` `saveDraft` `deleteDraft` `publishDraft` `updateDeferredAccess` `deleteDeferredAccess` | ✅ reads / 🟡 writes |
 | `comments` | `list` `replies` (by the parent's `intId`) `create` `update` `delete` `restore` `react` `removeReaction` `like` `unlike` | ✅ list, replies / 🟡 rest |
-| `blog` | `profile` `subscribers` `subscriptionLevels` `subscriptionLevel` `blacklist` `unsubscribeReasons` `poll` `pollVoters` | ✅ / 🟡 polls |
+| `blog` | `profile` `subscribers` `subscriptionLevels` `subscriptionLevel` `blacklist` `unsubscribeReasons` `tags` `poll` `pollVoters` `subscriberProfile`; writes: `addToBlacklist` `removeFromBlacklist` `setSubscriberNote` `update` `setReactions` `setReactionsEnabled` `follow` `unsubscribe` | ✅ reads / 🟡 writes, `pollVoters` |
 | `user` | reads: `current` `subscriptions` `sessions` `notificationSettings` `paymentCards` `availableBlogCurrencies`; writes: `updateProfile` `updateNotificationSetting` `updateDialogSettings` `setLocale` `endSessions` | ✅ reads / 🟡 writes |
-| `media` | `list` (media_album; `type`: `all` `image` `video` `audio`) | ✅ |
+| `media` | `list` (media_album; `type`: `all` `image` `video` `audio`) `counters` `upload` | ✅ / 🟡 `upload` |
 | `social` | `reactToPost` `removePostReaction` `likePost` `unlikePost` `vote` `voteOption` `removeVote` | 🟡 |
 | `feed` | `posts` `searchBlogs` | ✅ |
 | `search` | `postsInFeed` `postsInBlog` `blogSuggest` `feedTags` | ✅ |
-| `messaging` | `dialogs` `dialogWithUser` `createDialog` `messages` `sendMessage` `notifications` `markNotificationsRead` `deleteNotification(s)` | ✅ / 🟡 notification deletes |
+| `messaging` | `dialogs` `dialog` `dialogWithUser` `createDialog` `messages` `sendMessage` `notifications` `markNotificationsRead` `deleteNotification(s)` `deleteMessages` `markMessageRead` `broadcastAudience` `broadcast` | ✅ / 🟡 notification deletes and everything after them |
 | `income` | `postSales` `donations` `bundleSales` `holds` `broadcastSales` `postSalesByDate` `postSalesDays` `bundleSalesByDate` `bundleSalesDays` `payoutMethods` `payouts` `payoutHistory` `defaultCurrency` | ✅ |
 | `stats` | `summary` `metrics` `charts` `events` `visits` `paymentSources` `referrals` `referralUsers` `searchUsers` `reportInfo` `report` `post` | ✅ / 🟡 `post` |
 | `targets` | reads: `list` `get`; writes: `createMoney` `createSubscribers` `edit` `remove` | ✅ reads / 🟡 writes |
-| `bundles` | `list` `get` `posts` | ✅ |
+| `bundles` | reads: `list` `get` `posts`; writes: `createDraft` `edit` `addPosts` `removePost` `publish` `resetDraft` `delete` | ✅ reads / 🟡 writes |
+| `promos` | `list` `discountPost` `discountBundle` `finish` | ✅ `list` / 🟡 writes |
+| `showcase` | `get` `items` `setEnabled` `setVisible` `move` | ✅ `get`, `items` / 🟡 writes |
+| `catalog` | `get` `category` `recommendations` `recentlyViewed` | ✅ |
+| `streams` | `current` `chat` `sendChatMessage` `deleteChatMessage` `ban` `unban` `stopWords` `addStopWord` `removeStopWord` `moderators` `addModerator` `removeModerator` | ✅ `current`, `stopWords`, `moderators` / 🟡 rest |
+
+Left out on purpose: paying, signing up, passwords and phones, payout details, verification, deleting the account.
 
 Sales lists sort with `order: "gt"` (newest or largest first) or `"lt"`. `income.sales` is deprecated: the web client does not call it. `stats.report` builds a new report file on
 every call, `reportInfo` returns the last one. Donation payers and payout data include e-mail addresses
@@ -164,9 +174,12 @@ for (;;) {
 ```ts
 import { API, buildMessage } from "boosty-api";
 
-const blocks = buildMessage(["Hi! Here is your link:", { link: "https://example.com/sub" }]);
+const blocks = buildMessage(["Hi! Here is your link: ", { link: "https://example.com/sub" }]);
 await api.messaging.sendMessage(dialogId, blocks);
 ```
+
+The parts go one right after another. For a new paragraph put `blockEnd()` between them: a newline inside a text
+does not start one.
 
 **Write to a subscriber first** — Boosty does not open a conversation when someone subscribes, so
 there is no dialog to post into. Probe the relation, create the dialog, then send. Always check
@@ -177,7 +190,7 @@ const probe = await api.messaging.dialogWithUser(userId);
 if (!probe.relation?.canWrite) throw new Error("this user cannot be messaged first");
 
 const dialogId = probe.id ?? (await api.messaging.createDialog(userId)).id;
-await api.messaging.sendMessage(dialogId, buildMessage(["Here is your link:", { link: url }]));
+await api.messaging.sendMessage(dialogId, buildMessage(["Here is your link: ", { link: url }]));
 ```
 
 **Edit a post.** The Boosty editor saves the whole post every time. `EditedPost.fromPost` does the same: the post as you
@@ -212,11 +225,11 @@ text plus Telegram-style entities:
 
 ```ts
 const [text, entities] = post.text;
-// entities: { type: "text_link" | "bold" | "italic" | "underline", offset, length, url? }, offsets in UTF-16 units
+// entities: { type: "text_link" | "bold" | "italic" | "underline" | "strikethrough" | "code", offset, length, url? }, offsets in UTF-16 units
 ```
 
 Paragraphs are separated by newlines, headings and list items (`- ` / `1. `) are rendered as text, media
-blocks become the placeholder (`"\n\n"` by default). Malformed blocks are skipped. The `url` of a `text_link`
+blocks become the placeholder (`"\n\n"` by default). A mention is shown as the name, a smile as `:sun:`. Malformed blocks are skipped. The `url` of a `text_link`
 is passed through as the author wrote it, `javascript:` included: check the scheme before putting it into HTML.
 
 Old posts carry two artifacts of the Boosty editor: an emoji in a link split in half, and an auto-detected link
@@ -250,9 +263,14 @@ try {
 }
 ```
 
-A successful response without its list (an empty body, an HTML stub, a changed schema) throws `TypeError` in
-`blog.subscribers`, `blog.blacklist`, `posts.list` and the other lists of posts, comments, media, dialogs and bundles, `feed.posts` included, search not.
-An empty array therefore means that Boosty sent an empty list, and it is safe to sync access by it.
+A successful answer without its data (an empty body, an HTML stub, a changed schema) throws `TypeError` in every list,
+`blog.subscribers` and `income.donations` included. An empty array therefore means that Boosty answered with nothing
+in the list, and it is safe to sync access by it.
+
+A web page with status 200 (an anti-bot check, a stub) is a `BoostyError` too: the request most likely never
+reached the API. After a 429 `error.retryAfter` says how many seconds to wait. A request is given up after 60 seconds, `new API({ timeoutMs })`
+changes that. A write that timed out may still have gone through, so check before you repeat it. A token refresh goes
+on after a timeout: let the process end on its own, `process.exit` at that moment would lose the new tokens.
 
 Ids go into request paths as single encoded segments. An id that is empty, `.` or `..`, or contains `/` or
 `\` throws `TypeError` before any request is sent. When you call `api.request` with values you did not write
@@ -294,7 +312,7 @@ src/
   auth/           Auth, AuthData, File- and MemoryAuthDataResolver
   cli.ts, cli/    the `boosty-api login` command
   resources/      posts, comments, blog, user, media, social, feed, messaging, income,
-                  stats, search, targets, bundles
+                  stats, search, targets, bundles, promos, showcase, catalog, streams
   types/          models (extend BaseObject; fields use `declare`)
   utils/          logging, post (renderText), video (getVideoSizes), browser_login (Puppeteer), message (textBlock, linkBlock, buildMessage), consts
 examples/         demo.ts, login.ts
@@ -333,7 +351,7 @@ MIT.
 
 ### Возможности
 
-- 📦 **Resource-неймспейсы** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`, `api.bundles`.
+- 📦 **Resource-неймспейсы** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`, `api.bundles`, `api.promos`, `api.showcase`, `api.catalog`, `api.streams`.
 - 📊 **Кабинет автора** — `api.stats` и `api.income` читают всё, что показывают страницы статистики и выплат Boosty.
 - 🔓 **Анонимный режим** — публичные посты/комментарии/профиль работают без токена.
 - 🔐 **Простой вход** — `npx boosty-api login` (браузер или вставленный заголовок Cookie), `Auth.fromTokens` для серверов; токены обновляются до истечения и после 401.
@@ -411,6 +429,10 @@ const auth = Auth.fromTokens(
 const api = new API({ auth });
 ```
 
+Один `auth.json` могут делить несколько процессов: они обновляют токены по очереди и подхватывают чужие. Очередь держит
+файл `auth.json.lock` рядом, поэтому в Docker монтируйте папку, а не один файл. У `fromTokens` общего хранилища нет,
+перечитать нечего: держите один процесс на сессию.
+
 Токены обновляются до истечения и после 401, параллельные запросы делят одно обновление. Пока новый набор
 не сохранён, запросы падают с `TokenPersistError`, а сохранение повторяется перед каждым из них. Без
 `onRefresh` обновлённые токены живут только в памяти, об этом будет предупреждение. `auth.tokens` в любой
@@ -426,17 +448,23 @@ const api = new API({ auth });
 |---|---|---|
 | `posts` | чтение: `list` `get` `getDraft` `getDeferredAccess`; запись: `create` `update` `delete` `pin` `unpin` `saveDraft` `deleteDraft` `publishDraft` `updateDeferredAccess` `deleteDeferredAccess` | ✅ чтение / 🟡 запись |
 | `comments` | `list` `replies` (по `intId` родителя) `create` `update` `delete` `restore` `react` `removeReaction` `like` `unlike` | ✅ list, replies / 🟡 остальное |
-| `blog` | `profile` `subscribers` `subscriptionLevels` `subscriptionLevel` `blacklist` `unsubscribeReasons` `poll` `pollVoters` | ✅ / 🟡 опросы |
+| `blog` | `profile` `subscribers` `subscriptionLevels` `subscriptionLevel` `blacklist` `unsubscribeReasons` `tags` `poll` `pollVoters` `subscriberProfile`; запись: `addToBlacklist` `removeFromBlacklist` `setSubscriberNote` `update` `setReactions` `setReactionsEnabled` `follow` `unsubscribe` | ✅ чтение / 🟡 запись, `pollVoters` |
 | `user` | чтение: `current` `subscriptions` `sessions` `notificationSettings` `paymentCards` `availableBlogCurrencies`; запись: `updateProfile` `updateNotificationSetting` `updateDialogSettings` `setLocale` `endSessions` | ✅ чтение / 🟡 запись |
-| `media` | `list` (media_album; `type`: `all` `image` `video` `audio`) | ✅ |
+| `media` | `list` (media_album; `type`: `all` `image` `video` `audio`) `counters` `upload` | ✅ / 🟡 `upload` |
 | `social` | `reactToPost` `removePostReaction` `likePost` `unlikePost` `vote` `voteOption` `removeVote` | 🟡 |
 | `feed` | `posts` `searchBlogs` | ✅ |
 | `search` | `postsInFeed` `postsInBlog` `blogSuggest` `feedTags` | ✅ |
-| `messaging` | `dialogs` `dialogWithUser` `createDialog` `messages` `sendMessage` `notifications` `markNotificationsRead` `deleteNotification(s)` | ✅ / 🟡 удаление уведомлений |
+| `messaging` | `dialogs` `dialog` `dialogWithUser` `createDialog` `messages` `sendMessage` `notifications` `markNotificationsRead` `deleteNotification(s)` `deleteMessages` `markMessageRead` `broadcastAudience` `broadcast` | ✅ / 🟡 удаление уведомлений и всё после него |
 | `income` | `postSales` `donations` `bundleSales` `holds` `broadcastSales` `postSalesByDate` `postSalesDays` `bundleSalesByDate` `bundleSalesDays` `payoutMethods` `payouts` `payoutHistory` `defaultCurrency` | ✅ |
 | `stats` | `summary` `metrics` `charts` `events` `visits` `paymentSources` `referrals` `referralUsers` `searchUsers` `reportInfo` `report` `post` | ✅ / 🟡 `post` |
 | `targets` | чтение: `list` `get`; запись: `createMoney` `createSubscribers` `edit` `remove` | ✅ чтение / 🟡 запись |
-| `bundles` | `list` `get` `posts` | ✅ |
+| `bundles` | чтение: `list` `get` `posts`; запись: `createDraft` `edit` `addPosts` `removePost` `publish` `resetDraft` `delete` | ✅ чтение / 🟡 запись |
+| `promos` | `list` `discountPost` `discountBundle` `finish` | ✅ `list` / 🟡 запись |
+| `showcase` | `get` `items` `setEnabled` `setVisible` `move` | ✅ `get`, `items` / 🟡 запись |
+| `catalog` | `get` `category` `recommendations` `recentlyViewed` | ✅ |
+| `streams` | `current` `chat` `sendChatMessage` `deleteChatMessage` `ban` `unban` `stopWords` `addStopWord` `removeStopWord` `moderators` `addModerator` `removeModerator` | ✅ `current`, `stopWords`, `moderators` / 🟡 остальное |
+
+Намеренно не обёрнуты: оплата, регистрация, пароли и телефоны, реквизиты выплат, верификация, удаление аккаунта.
 
 Списки продаж сортируются `order: "gt"` (сначала новые или крупные) или `"lt"`. `income.sales` устарел: веб-клиент его не вызывает. `stats.report` при каждом вызове собирает новый файл
 отчёта, `reportInfo` возвращает последний. В донатах и выплатах есть e-mail плательщиков и суммы —
@@ -480,9 +508,12 @@ for (;;) {
 ```ts
 import { API, buildMessage } from "boosty-api";
 
-const blocks = buildMessage(["Привет! Вот твоя ссылка:", { link: "https://example.com/sub" }]);
+const blocks = buildMessage(["Привет! Вот твоя ссылка: ", { link: "https://example.com/sub" }]);
 await api.messaging.sendMessage(dialogId, blocks);
 ```
+
+Части идут подряд. Чтобы начать новый абзац, вставьте между ними `blockEnd()`: перевод строки внутри текста абзац
+не начинает.
 
 **Первое сообщение подписчику** — при подписке Boosty не открывает диалог, писать некуда. Проверяем
 отношения, создаём диалог и только потом отправляем. Всегда смотрите `canWrite`: у подписчика могут быть
@@ -493,7 +524,7 @@ const probe = await api.messaging.dialogWithUser(userId);
 if (!probe.relation?.canWrite) throw new Error("этому пользователю нельзя написать первым");
 
 const dialogId = probe.id ?? (await api.messaging.createDialog(userId)).id;
-await api.messaging.sendMessage(dialogId, buildMessage(["Ваша ссылка:", { link: url }]));
+await api.messaging.sendMessage(dialogId, buildMessage(["Ваша ссылка: ", { link: url }]));
 ```
 
 **Правка поста.** Редактор Boosty каждый раз сохраняет пост целиком. `EditedPost.fromPost` делает так же: берёт
@@ -528,11 +559,11 @@ const payouts = await api.income.payoutHistory(blog);
 
 ```ts
 const [text, entities] = post.text;
-// entities: { type: "text_link" | "bold" | "italic" | "underline", offset, length, url? }, смещения в UTF-16
+// entities: { type: "text_link" | "bold" | "italic" | "underline" | "strikethrough" | "code", offset, length, url? }, смещения в UTF-16
 ```
 
 Абзацы разделены переводом строки, заголовки и пункты списков (`- ` / `1. `) выводятся текстом, медиа-блоки
-заменяются плейсхолдером (по умолчанию `"\n\n"`). Битые блоки пропускаются. `url` у `text_link` отдаётся
+заменяются плейсхолдером (по умолчанию `"\n\n"`). Упоминание выводится именем, смайл в виде `:sun:`. Битые блоки пропускаются. `url` у `text_link` отдаётся
 как его написал автор, включая `javascript:`: проверяйте схему, прежде чем вставлять в HTML.
 
 В старых постах встречаются два артефакта редактора Boosty: разрезанное пополам эмодзи в ссылке и авто-ссылка,
@@ -566,9 +597,15 @@ try {
 }
 ```
 
-Успешный ответ без списка (пустое тело, HTML-заглушка, изменившаяся схема) бросает `TypeError` в `blog.subscribers`,
-`blog.blacklist`, `posts.list` и остальных списках постов, комментариев, медиа, диалогов и наборов, включая `feed.posts`, но не поиск. Значит, пустой
-массив приходит, только когда Boosty прислал пустой список, и по нему можно сверять доступ.
+Успешный ответ без данных (пустое тело, HTML-заглушка, изменившаяся схема) бросает `TypeError` в каждом списке, в том
+числе в `blog.subscribers` и `income.donations`. Значит, пустой массив приходит, только когда Boosty ответил, что в
+списке ничего нет, и по нему можно сверять доступ.
+
+Веб-страница с кодом 200 (проверка на бота, заглушка) тоже даёт `BoostyError`: скорее всего, до API запрос
+не дошёл. После 429 в `error.retryAfter` лежит, сколько секунд подождать. Запрос прерывается через 60 секунд, срок меняет
+`new API({ timeoutMs })`. Запись, прерванная по времени, могла пройти, поэтому проверьте, прежде чем повторять.
+Обновление токенов после таймаута продолжается: дайте процессу завершиться самому, `process.exit` в этот момент
+потеряет новые токены.
 
 Id подставляются в путь запроса как один закодированный сегмент. Пустой id, `.` или `..`, а также id с `/` или
 `\` бросают `TypeError` ещё до отправки запроса. Если вызываете `api.request` со значениями, которые писали не
@@ -611,7 +648,7 @@ src/
   auth/           Auth, AuthData, File- и MemoryAuthDataResolver
   cli.ts, cli/    команда `boosty-api login`
   resources/      posts, comments, blog, user, media, social, feed, messaging, income,
-                  stats, search, targets, bundles
+                  stats, search, targets, bundles, promos, showcase, catalog, streams
   types/          модели (наследуют BaseObject; поля через `declare`)
   utils/          logging, post (renderText), video (getVideoSizes), browser_login (Puppeteer), message (textBlock, linkBlock, buildMessage), consts
 examples/         demo.ts, login.ts

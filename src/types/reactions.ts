@@ -24,7 +24,10 @@ export class Reactions extends BaseObject {
 }
 
 export class Reacted extends BaseObject {
-    declare author: ReactionName;
+    /** Your own reaction. */
+    declare actor?: ReactionName | null;
+    /** The reaction of the post's author, on comments. */
+    declare author?: ReactionName | null;
 }
 
 export class ReactionCounter extends BaseObject {

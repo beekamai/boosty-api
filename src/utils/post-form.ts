@@ -40,8 +40,8 @@ export function newPostForm(post: NewPost): Fields {
 
     return {
         ...editorFields(post, level),
-        data: JSON.stringify(post.data ?? []),
-        teaser_data: JSON.stringify(post.teaser_data ?? []),
+        data: blocksJson(post.data ?? []),
+        teaser_data: blocksJson(post.teaser_data ?? []),
         has_chat: post.has_chat,
     };
 }
@@ -53,6 +53,13 @@ export function editedPostForm(post: EditedPost): Fields {
     return editorFields(post, post.subscription_level_id);
 }
 
+const NO_ID = "00000000-0000-0000-0000-000000000000";
+
+/** Blocks as the web client sends them: a broken attachment is read as `isInvalid` and written as `is_invalid`. */
+function blocksJson(blocks: Fields[]): string {
+    return JSON.stringify(blocks.map(({ error, isInvalid, ...block }) => (isInvalid === true ? { ...block, id: block.id || NO_ID, is_invalid: true } : block)));
+}
+
 function editorFields(post: EditedPost, level: unknown): Fields {
     requireNumbers(post, ["price", "publish_time"]);
     refuseKeys(post, ["subscriptionLevel", "subscriptionLevelId"], "subscription_level_id");
@@ -60,9 +67,9 @@ function editorFields(post: EditedPost, level: unknown): Fields {
 
     return {
         title: post.title,
-        data: post.data && JSON.stringify(post.data),
+        data: post.data && blocksJson(post.data),
         price: post.price,
-        teaser_data: post.teaser_data && JSON.stringify(post.teaser_data),
+        teaser_data: post.teaser_data && blocksJson(post.teaser_data),
         tags: post.tags,
         deny_comments: post.deny_comments,
         wait_video: post.wait_video,

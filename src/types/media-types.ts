@@ -19,7 +19,8 @@ export type PlayerUrlsSizeNames =
     | "live_ondemand_hls"
     | "ondemand_hls"
     | "ondemand_dash"
-    | "live_cmaf";
+    | "live_cmaf"
+    | "bunny";
 
 export class PlayerUrl extends BaseObject {
     declare type: PlayerUrlsSizeNames;
@@ -136,8 +137,22 @@ export class Video extends BaseObject {
     declare status: string;
 }
 
+/** A user named in a comment: Boosty puts one in front of every reply. */
+export class Mention extends BaseObject {
+    type: "mention" = "mention";
+    declare id: number;
+    declare name: string;
+}
+
+/** Media the web client plays in its own players. Their fields are not typed: none was seen live. */
+export class EmbeddedMedia extends BaseObject {
+    declare type: "bunny_video" | "ok_stream" | "audio";
+    declare url?: string;
+}
+
 /**
  * A content block as returned by the API (posts, comments, blog description). The discriminator is `type`:
- * text | header | link | video(LinkToVideo) | smile | file | list | audio_file | ok_video(Video) | image
+ * text | header | link | video(LinkToVideo) | smile | mention | file | list | audio_file | ok_video(Video) | image |
+ * bunny_video, ok_stream, audio(EmbeddedMedia)
  */
-export type ContentItem = Text | Header | Link | LinkToVideo | Smile | FileContent | ListContent | Audio | Image | Video;
+export type ContentItem = Text | Header | Link | LinkToVideo | Smile | Mention | FileContent | ListContent | Audio | Image | Video | EmbeddedMedia;

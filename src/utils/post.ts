@@ -1,6 +1,6 @@
 import { Content, type ListItem } from "../types/content";
 
-/** Telegram-like entity: `text_link` (with `url`), `bold`, `italic` or `underline`. Offsets are in UTF-16 units. */
+/** Telegram-like entity: `text_link` (with `url`), `bold`, `italic`, `underline`, `strikethrough` or `code`. Offsets are in UTF-16 units. */
 export interface Entity {
     type: string;
     offset: number;
@@ -9,7 +9,7 @@ export interface Entity {
 }
 
 /** Format codes of the styled ranges inside a text block. A Map: the codes come from the API and must not reach Object.prototype keys. */
-const FORMATS = new Map<number, string>([[0, "bold"], [2, "italic"], [4, "underline"]]);
+const FORMATS = new Map<number, string>([[0, "bold"], [1, "code"], [2, "italic"], [3, "strikethrough"], [4, "underline"]]);
 
 /** Deeper list levels are indented like this one, so the output cannot grow with the nesting a post carries. */
 const MAX_LIST_INDENT = 8;
@@ -18,7 +18,7 @@ const MAX_LIST_INDENT = 8;
 type Range = [number, number, number];
 
 const isRange = (r: unknown): r is Range =>
-    Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1]) && Number.isFinite(r[2]);
+    Array.isArray(r) && Number.isInteger(r[0]) && Number.isInteger(r[1]) && Number.isInteger(r[2]);
 
 /**
  * The content field of Boosty text blocks is a JSON string like `["text","unstyled",[[format,offset,length],...]]`.
@@ -38,9 +38,16 @@ function parseContent(content: unknown): [string, Range[]] {
 const isInline = (b: unknown): b is Content =>
     !!b && typeof b === "object" && ["text", "header", "link"].includes((b as Content).type);
 
+/** Smiles and mentions stand inside a line and carry a name instead of `content`. */
+const nameOf = (b: unknown): string | null => {
+    if (!b || typeof b !== "object" || !["smile", "mention"].includes((b as Content).type)) return null;
+    const { name } = b as Content;
+    return typeof name === "string" ? name : "";
+};
+
 /** A paragraph ends at a non-inline block or at an empty BLOCK_END block; non-objects are skipped, as in renderText. */
 const endsParagraph = (block: unknown, text: string): boolean =>
-    !!block && typeof block === "object" && (!isInline(block) || (!text && (block as Content).modificator === "BLOCK_END"));
+    !!block && typeof block === "object" && nameOf(block) === null && (!isInline(block) || (!text && (block as Content).modificator === "BLOCK_END"));
 
 /** The low half of a surrogate pair that Boosty saved as the six characters "\udXXX". */
 const ESCAPED_LOW = /^\\u(d[c-f][0-9a-f]{2})/i;
@@ -127,6 +134,8 @@ export function repairBlocks(blocks: readonly Content[]): Content[] {
             continue;
         }
         paragraphOf[i] = paragraphNo;
+        /* The styled ranges count a mention as its name and a smile as nothing. */
+        if (block?.type === "mention") offset += nameOf(block)!.length;
         const p = parsed[i];
         if (!p) continue;
         paragraph.push(i);
@@ -276,9 +285,9 @@ export function renderText(
         }
         newlines = count <= newlines ? newlines - count : 0;
         spaces -= count;
-        size = length;
         // Characters removed inside the current paragraph still count in its styled ranges
-        paragraphStart = paragraphStart < length ? paragraphStart - count : length;
+        paragraphStart = Math.min(paragraphStart, length) - (size - Math.max(paragraphStart, length));
+        size = length;
 
         let from = entities.length;
         while (from > 0 && blockEnds[from - 1] > length) from--;
@@ -301,11 +310,19 @@ export function renderText(
     };
 
     /**
-     * Appends a text, header or link block; an empty BLOCK_END block ends the paragraph.
+     * Appends a text, header, link, mention or smile block; an empty BLOCK_END block ends the paragraph.
      * Returns true when the block is consumed (non-objects are dropped), false for any other block type.
      */
     const appendInline = (content: Content | null | undefined): boolean => {
         if (!content || typeof content !== "object") return true;
+        const name = nameOf(content);
+        if (name !== null) {
+            const shown = name && content.type === "smile" ? `:${name}:` : name;
+            append(shown);
+            // The styled ranges count a mention as its name and a smile as nothing
+            if (content.type === "smile") paragraphStart += shown.length;
+            return true;
+        }
         if (content.type !== "text" && content.type !== "header" && content.type !== "link") return false;
         const [rawText, ranges] = parseContent(content.content);
         if (!rawText) {

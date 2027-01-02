@@ -27,7 +27,8 @@ function fakeApi(body: unknown) {
 }
 
 const q = (u: URL) => Object.fromEntries(u.searchParams);
-const ODD = [null, {}, { data: null }, { data: {} }, { data: { searchPosts: {}, searchTags: "x", blogs: 1 } }];
+const EMPTY = [{ data: null }, { data: {} }];
+const BROKEN = [null, {}, { data: { searchPosts: {}, searchTags: "x", unsubscribeAnswers: 1 } }];
 
 describe("search", () => {
     const POSTS = {
@@ -82,8 +83,13 @@ describe("search", () => {
         expect(t.extra?.isLast).toBe(true);
     });
 
-    test("odd bodies give empty lists", async () => {
-        for (const body of ODD) {
+    test("nothing found is an empty list, a broken answer is an error", async () => {
+        for (const body of BROKEN) {
+            const { search } = fakeApi(body);
+            await expect(search.postsInFeed("a")).rejects.toThrow("Unexpected Boosty response");
+            await expect(search.feedTags("a")).rejects.toThrow("Unexpected Boosty response");
+        }
+        for (const body of EMPTY) {
             const { search } = fakeApi(body);
             const r = await search.postsInFeed("a");
             expect(r.hits).toEqual([]);
@@ -116,9 +122,8 @@ describe("targets", () => {
     });
 
     test("odd bodies", async () => {
-        for (const body of [null, {}, { data: {} }]) {
-            expect((await fakeApi(body).targets.list("b")).data).toEqual([]);
-        }
+        for (const body of [null, {}, { data: {} }]) await expect(fakeApi(body).targets.list("b")).rejects.toThrow("Unexpected Boosty response");
+        expect((await fakeApi({ data: null }).targets.list("b")).data).toEqual([]);
         expect(await fakeApi(null).targets.get(1)).toBeInstanceOf(Target);
     });
 
@@ -196,14 +201,15 @@ describe("polls", () => {
     });
 
     test("blog.poll and blog.pollVoters", async () => {
-        const poll = fakeApi({ id: 9, title: ["t"], options: [{ id: 1, text: "a", voters: { data: { voters: [{ id: 2, name: "n" }] } } }] });
+        const poll = fakeApi({ data: { poll: { id: 9, title: ["t"], options: [{ id: 1, text: "a", voters: { data: { voters: [{ id: 2, name: "n" }] } } }] } } });
         const p = await poll.api.blog.poll("b", 9, { votersLimit: 3 });
         expect(poll.calls[0].url.pathname).toBe("/v1/blog/b/poll/9");
         expect(q(poll.calls[0].url)).toEqual({ voters_limit: "3" });
         expect(p).toBeInstanceOf(Poll);
+        expect(p.id).toBe(9);
         expect(p.options?.[0]).toBeInstanceOf(PollOption);
         expect(p.options?.[0].voters?.data?.voters[0].name).toBe("n");
-        for (const body of [null, {}]) expect((await fakeApi(body).api.blog.poll("b", 1)).options).toBeUndefined();
+        for (const body of [null, {}, { data: {} }, { id: 9 }]) await expect(fakeApi(body).api.blog.poll("b", 1)).rejects.toThrow("Unexpected Boosty response");
 
         const voters = fakeApi({ data: { voters: [{ id: 2 }] }, extra: { isLast: true } });
         const v = await voters.api.blog.pollVoters("b", 9, { option: 1, limit: 5, offset: 10 });
@@ -211,10 +217,8 @@ describe("polls", () => {
         expect(q(voters.calls[0].url)).toEqual({ option: "1", limit: "5", offset: "10" });
         expect(v).toBeInstanceOf(VotersResponse);
         expect(v.data?.voters).toHaveLength(1);
-        for (const body of [null, {}, { data: {} }, { data: { voters: null } }]) {
-            const r = await fakeApi(body).api.blog.pollVoters("b", 1);
-            expect(r.data === undefined || r.data.voters.length === 0).toBe(true);
-        }
+        for (const body of [{ data: {} }, { data: { voters: null } }]) expect((await fakeApi(body).api.blog.pollVoters("b", 1)).data?.voters).toEqual([]);
+        for (const body of [null, {}]) await expect(fakeApi(body).api.blog.pollVoters("b", 1)).rejects.toThrow("Unexpected Boosty response");
     });
 });
 
@@ -227,7 +231,7 @@ describe("blog additions", () => {
         expect(q(calls[0].url)).toEqual({ with_content_counters: "true" });
         expect(l).toBeInstanceOf(SubscriptionLevel);
         expect((l.count as any)?.content.post).toBe(2);
-        expect(await fakeApi(null).api.blog.subscriptionLevel("b", 1)).toBeInstanceOf(SubscriptionLevel);
+        await expect(fakeApi(null).api.blog.subscriptionLevel("b", 1)).rejects.toThrow("Unexpected Boosty response");
     });
 
     test("unsubscribeReasons", async () => {
@@ -239,7 +243,8 @@ describe("blog additions", () => {
         expect(r.answers[0]).toBeInstanceOf(UnsubscribeAnswer);
         expect(r.answers[0].user?.name).toBe("n");
         expect(r.extra?.total).toBe(1);
-        for (const odd of ODD) expect((await fakeApi(odd).api.blog.unsubscribeReasons("b")).answers).toEqual([]);
+        for (const empty of EMPTY) expect((await fakeApi(empty).api.blog.unsubscribeReasons("b")).answers).toEqual([]);
+        for (const broken of BROKEN) await expect(fakeApi(broken).api.blog.unsubscribeReasons("b")).rejects.toThrow("Unexpected Boosty response");
     });
 });
 
@@ -261,7 +266,7 @@ describe("review guards", () => {
     });
 
     test("empty list filters are left out", async () => {
-        const { api, calls } = fakeApi({});
+        const { api, calls } = fakeApi({ data: null });
         await api.search.postsInFeed("x", { tagIds: [] });
         await api.search.postsInBlog("b", "x", { subscriptionLevelIds: [] });
         await api.blog.unsubscribeReasons("b", { levelIds: [], answers: [] });
@@ -270,7 +275,7 @@ describe("review guards", () => {
     });
 
     test("poll options skip null items", async () => {
-        const p = await fakeApi({ id: 9, options: [null, { id: 1, text: "a" }] }).api.blog.poll("b", 9);
+        const p = await fakeApi({ data: { poll: { id: 9, options: [null, { id: 1, text: "a" }] } } }).api.blog.poll("b", 9);
         expect(p.options).toHaveLength(1);
     });
 });

@@ -25,12 +25,13 @@ export class DeferredAccess extends EditedDeferredAccess {
 }
 
 export class DeferredAccessResponse extends BaseObject {
-    declare data: DeferredAccess;
+    /** Null if the post has no deferred access. */
+    declare data: DeferredAccess | null;
 
     constructor(data: Record<string, any> | null = {}) {
         super(data ?? {});
         const value = data?.data ?? data;
         const settings = value?.deferredAccess === undefined ? value : value.deferredAccess;
-        this.data = new DeferredAccess(settings && typeof settings === "object" ? settings : {});
+        this.data = settings?.price === undefined && settings?.applyTime === undefined ? null : new DeferredAccess(settings);
     }
 }

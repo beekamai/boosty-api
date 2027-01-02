@@ -9,5 +9,5 @@ export class Content extends BaseObject {
     declare type: string;
 }
 
-export { Text, Header, Link, LinkToVideo, Smile, FileContent, ListContent, Audio, Image, Video } from "./media-types";
+export { Text, Header, Link, LinkToVideo, Smile, FileContent, ListContent, Audio, Image, Video, Mention, EmbeddedMedia } from "./media-types";
 export type { ContentItem, ListItem } from "./media-types";

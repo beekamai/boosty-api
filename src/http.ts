@@ -12,16 +12,30 @@ export interface HTTPClient {
 export class BoostyError extends Error {
     readonly statusCode: number;
     readonly body: unknown;
+    /** Seconds to wait before the next request, if the server said so (usually with a 429). */
+    readonly retryAfter?: number;
 
-    constructor(statusCode: number, body: unknown) {
+    constructor(statusCode: number, body: unknown, retryAfter?: number) {
         const errObj = (body ?? {}) as Record<string, unknown>;
-        const errName = (errObj["error"] as string) ?? "Unknown error";
-        const errDesc = (errObj["error_description"] as string) ?? "";
+        const text = (value: unknown) => (value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value));
+        const errName = text(errObj["error"]) || "Unknown error";
+        const errDesc = text(errObj["error_description"]);
         super(`Boosty API ${statusCode}: ${errName}${errDesc ? ` — ${errDesc}` : ""}`);
         this.name = "BoostyError";
         this.statusCode = statusCode;
         this.body = body;
+        if (retryAfter !== undefined) this.retryAfter = retryAfter;
     }
+}
+
+/** `Retry-After` in seconds: the header holds either a number or a date. */
+export function retryAfterSeconds(header: string | null): number | undefined {
+    if (!header) return undefined;
+    const value = header.trim();
+    if (/^\d+(\.\d+)?$/.test(value)) return Math.ceil(Number(value));
+    /* Date.parse reads a date even into "-5": only the real thing, "Wed, 21 Oct 2026 07:28:00 GMT", may pass. */
+    const seconds = /^[a-z]{3,9}, /i.test(value) ? (Date.parse(value) - Date.now()) / 1000 : NaN;
+    return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : undefined;
 }
 
 /** Default implementation on native fetch. node-fetch is no longer needed. */
@@ -37,8 +51,16 @@ export interface RequestOptions {
     json?: Record<string, unknown> | unknown[];
     /** Request body as application/x-www-form-urlencoded. */
     form?: Record<string, unknown>;
+    /** Raw request body, sent as application/octet-stream. */
+    body?: Blob;
+    /** Extra headers. */
+    headers?: Record<string, string>;
+    /** Send to the upload host instead of the API. */
+    upload?: boolean;
     /** Force an anonymous request (no Authorization), even if a token is present. */
     anon?: boolean;
+    /** Cancels the request. Replaces the client's `timeoutMs`. */
+    signal?: AbortSignal;
     /** Internal flag: the request has already been retried after refresh (protects from infinite recursion). */
     _retried?: boolean;
 }

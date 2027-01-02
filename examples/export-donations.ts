@@ -21,6 +21,7 @@ const cell = (v: unknown) => {
 const header = ["id", "date", "amount", "attached_to", "target_id", "donor_id", "donor_name", ...(withEmails ? ["donor_email"] : [])];
 const rows: unknown[][] = [];
 let offset: string | undefined;
+let total = 0;
 for (;;) {
     const page = await api.income.donations(blog, { limit: 50, sortBy: "time", order: "lt", offset });
     for (const d of page.data) {
@@ -35,11 +36,14 @@ for (;;) {
             ...(withEmails ? [d.user?.email] : []),
         ]);
     }
+    total = page.extra?.total ?? rows.length;
     /* The API hands out a next cursor even past the last row: stop on an empty page or once `total` is reached. */
     const next = page.extra?.offset;
     if (page.data.length === 0 || !next || next === offset || rows.length >= (page.extra?.total ?? Infinity)) break;
     offset = next;
 }
+
+if (rows.length < total) throw new Error(`got ${rows.length} of ${total} donations: nothing written, run it again`);
 
 /* The BOM makes Excel read the file as UTF-8, so Cyrillic names survive. */
 writeFileSync(outFile, "\uFEFF" + [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n");

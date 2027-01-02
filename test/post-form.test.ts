@@ -169,7 +169,7 @@ test("a response without the list is an error, never an empty list", async () =>
     try {
         for (const [name, read] of Object.entries(lists)) {
             for (const body of [NO_BODY, null, "<html>busy</html>", {}, { error: "busy" }, { data: { items: [{ id: 1 }] }, total: 120 }, { data: "x" }, { data: null, error: "busy" }]) {
-                await expect(read(setup(body).api), `${name} ${String(JSON.stringify(body))}`).rejects.toThrow("no list at");
+                await expect(read(setup(body).api), `${name} ${String(JSON.stringify(body))}`).rejects.toThrow(/no list at|got a web page/);
             }
         }
     } finally {
@@ -227,6 +227,8 @@ test("create refuses a post whose price or level got lost", async () => {
     for (const [fields, message] of lost) await expect(api.posts.create("blog", new NewPost(fields))).rejects.toThrow(message);
     expect(calls).toHaveLength(0);
 
+    await api.posts.create("blog", new NewPost({ ...base, data: [{ type: "image", id: "", isInvalid: true }] }));
+    expect(new URLSearchParams(String(calls.pop()!.body)).get("data")).toContain('"is_invalid":true');
     await api.posts.create("blog", new NewPost(base));
     await api.posts.create("blog", new NewPost({ ...base, subscription_level_id: null }));
     for (const call of calls) expect(new URLSearchParams(String(call.body)).has("subscription_level_id")).toBe(false);
@@ -253,6 +255,14 @@ test("fromPost carries the whole state of a post over and changes only what is a
         deny_comments: "true", wait_video: "false", publish_time: "1900000000", subscription_level_id: "7", poll_id: "17",
         deny_reactions: "true", is_showcase_visible: "false", has_ai_content: "true", bundle_ids: "x,y",
     });
+    /* The background Boosty generates must not come back as the author's choice; a broken attachment is marked the site's way. */
+    const auto = { type: "image", id: "auto", rendition: "teaser_auto_background" };
+    const broken = { type: "image", id: "", isInvalid: true, error: "gone" };
+    await api.posts.update("blog", "p", EditedPost.fromPost(new Post({ ...post, data: [broken], teaser: [textBlock("t"), auto, { type: "image", id: "own" }] })));
+    const sent = new URLSearchParams(String(calls[1].body));
+    expect(JSON.parse(sent.get("teaser_data")!).map((block: { id?: string }) => block.id)).toEqual([undefined, "own"]);
+    expect(JSON.parse(sent.get("data")!)).toEqual([{ type: "image", id: "00000000-0000-0000-0000-000000000000", is_invalid: true }]);
+
     expect(() => EditedPost.fromPost(new Post({ ...post, hasAccess: false, data: [] }))).toThrow("without access");
     expect(() => EditedPost.fromPost(post, { publishTime: 5, isCommentsDenied: false })).toThrow("Unexpected publishTime, isCommentsDenied");
     for (const subscriptionLevel of [{ name: "gold" }, 7]) {
@@ -260,13 +270,13 @@ test("fromPost carries the whole state of a post over and changes only what is a
     }
     /* A post that did not load has no price: nothing may be sent for it. */
     await expect(api.posts.update("blog", "p", EditedPost.fromPost(new Post({}), { title: "New" }))).rejects.toThrow("Missing price");
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
 });
 
 test("deferred access read from the API keeps its level when saved back", async () => {
     const read = { price: 0, applyTime: 123, isCommentsDenied: true, subscriptionLevel: { id: 7, name: "level" } };
     const { api, calls } = setup({ data: { deferredAccess: read } });
-    const current = (await api.posts.getDeferredAccess("blog", "id")).data;
+    const current = (await api.posts.getDeferredAccess("blog", "id")).data!;
 
     await api.posts.updateDeferredAccess("blog", "id", { ...current, applyTime: 456 });
     await api.posts.updateDeferredAccess("blog", "id", { ...current, subscriptionLevelId: 9 });
@@ -274,7 +284,7 @@ test("deferred access read from the API keeps its level when saved back", async 
 
     /* The API has no key for "no level", and that must not get in the way of saving the settings back. */
     const open = setup({ data: { deferredAccess: { price: 0, applyTime: 1, isCommentsDenied: false } } });
-    await open.api.posts.updateDeferredAccess("blog", "id", { ...(await open.api.posts.getDeferredAccess("blog", "id")).data, applyTime: 2 });
+    await open.api.posts.updateDeferredAccess("blog", "id", { ...(await open.api.posts.getDeferredAccess("blog", "id")).data!, applyTime: 2 });
     expect(Object.fromEntries(new URLSearchParams(String(open.calls[1].body)))).toEqual({ price: "0", apply_time: "2", deny_comments: "false" });
 
     const [moved, changed, cleared] = calls.slice(1).map((call) => new URLSearchParams(String(call.body)));
@@ -288,7 +298,8 @@ test("deferred access with an unknown level or missing settings is not sent", as
     for (const body of [NO_BODY, { data: { deferredAccess: null } }, { data: [] }]) {
         const { api, calls } = setup(body);
         const current = (await api.posts.getDeferredAccess("blog", "id")).data;
-        await expect(api.posts.updateDeferredAccess("blog", "id", { ...current, price: 900 })).rejects.toThrow("Missing applyTime, isCommentsDenied");
+        expect(current).toBeNull();
+        await expect(api.posts.updateDeferredAccess("blog", "id", { ...current, price: 900 } as EditedDeferredAccess)).rejects.toThrow("Missing applyTime, isCommentsDenied");
         expect(calls).toHaveLength(1);
     }
     const { api, calls } = setup();
@@ -304,11 +315,11 @@ test("deferred access with an unknown level or missing settings is not sent", as
     expect(calls).toHaveLength(0);
 });
 
-test("a write that went through does not fail on an odd or empty answer", async () => {
+test("a write that went through does not fail on an empty or unknown answer", async () => {
     const full = { price: 0, applyTime: 1, isCommentsDenied: false, subscriptionLevelId: null };
     configureLogging({ level: "silent" });
     try {
-        for (const body of [NO_BODY, "<html>", { data: "ok" }, { data: true }]) {
+        for (const body of [NO_BODY, "ok", { data: "ok" }, { data: true }]) {
             const { api } = setup(body);
             await api.posts.updateDeferredAccess("blog", "id", full);
         }

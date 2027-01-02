@@ -1,6 +1,7 @@
 import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BaseUser } from "./users";
+import type { Promo } from "./promo";
 import type { SubscriptionLevel } from "./subscription";
 
 /**
@@ -17,11 +18,16 @@ export class Subscriber extends BaseUser {
     declare subscribed?: boolean;
     declare onTime?: number;
     declare nextPayTime?: number;
+    /** When the subscription ended, for those who left. */
+    declare offTime?: number;
+    /** The discount or trial the person came with. */
+    declare promo?: Promo;
     declare isFeePaid?: boolean;
     declare isOfficial?: boolean;
     declare canWrite?: boolean;
     declare isBlackListed?: boolean;
     declare level?: SubscriptionLevel;
+    /** @deprecated Boosty does not send it. Use `level.id`. */
     declare levelId?: number;
 }
 
@@ -36,4 +42,26 @@ export class SubscribersResponse extends BaseObject {
         super(data ?? {});
         this.data = listItems(data?.data, Subscriber);
     }
+}
+
+
+/** What the blog owner sees about one subscriber: GET /v1/blog/{blog}/subscriber/{userId}/profile. */
+export class SubscriberProfile extends BaseObject {
+    declare user?: BaseUser & { email?: string; isBlogger?: boolean };
+    /** Your private note, see `blog.setSubscriberNote`. */
+    declare note?: string | null;
+    declare canWrite?: boolean;
+    declare isBlackListed?: boolean;
+    declare isBlackListedByUser?: boolean;
+    /** Totals over all time. */
+    declare finance?: { payments?: number; refunds?: number };
+    /** Times are unix time, seconds. */
+    declare subscription?: {
+        status?: string;
+        onTime?: number;
+        offTime?: number | null;
+        lastPayTime?: number;
+        nextPayTime?: number;
+        subscriptionLevel?: SubscriptionLevel;
+    } | null;
 }

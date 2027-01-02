@@ -14,6 +14,27 @@ export function listBody(body: any, ...path: string[]): any {
     return body;
 }
 
+/**
+ * The same for endpoints whose empty answer was not seen live: a missing list counts as empty as long as nothing
+ * else has taken its place.
+ * @param path `data` and, if the list is wrapped, its key inside
+ */
+export function sparseListBody(body: any, ...path: ["data", string?]): any {
+    if (!isItem(body) || body.data === undefined || typeof body.data === "string") throw new TypeError('Unexpected Boosty response: no "data"');
+
+    const key = path[1];
+    const list = key === undefined ? body.data : body.data?.[key];
+    const moved = key !== undefined && list === undefined && body.data !== null && Object.keys(body.data).length > 0;
+    if (moved || (list != null && !Array.isArray(list))) throw new TypeError(`Unexpected Boosty response: no list at "${path.join(".")}"`);
+    return body;
+}
+
+/** Lets a single object through: an empty answer would read as a balance of 0 or a user without a blog. */
+export function objectBody(body: any): Record<string, any> {
+    if (!isItem(body)) throw new TypeError("Unexpected Boosty response: no object");
+    return body;
+}
+
 function isItem(item: unknown): item is Record<string, any> {
     return typeof item === "object" && item !== null && !Array.isArray(item);
 }

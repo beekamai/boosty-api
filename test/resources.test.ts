@@ -50,10 +50,11 @@ describe("notifications", () => {
         expect(feed.updateTime).toBe(5);
     });
 
-    test("odd bodies give an empty feed", async () => {
-        for (const body of [null, {}, { data: { notificationStandalone: { events: {} } } }]) {
+    test("an empty feed is empty, a broken answer is an error", async () => {
+        for (const body of [{ data: {} }, { data: { notificationStandalone: {} } }]) {
             expect((await fakeApi(body).api.messaging.notifications()).events).toEqual([]);
         }
+        for (const body of [null, {}, { data: null }]) await expect(fakeApi(body).api.messaging.notifications()).rejects.toThrow("Unexpected Boosty response");
     });
 
     test("marking read sends the ids comma-joined, like the web client", async () => {
@@ -110,11 +111,12 @@ describe("resources", () => {
         expect(dialog.messages?.extra?.isFirst).toBe(true);
     });
 
-    test("feed.searchBlogs survives odd bodies and keeps sibling fields", async () => {
-        for (const body of [null, {}, { data: "x" }, { data: { searchBlogs: {} } }, { data: { searchBlogs: [null, { rank: 1 }] } }]) {
-            const { api } = fakeApi(body);
-            const res = await api.feed.searchBlogs("q");
-            expect(Array.isArray(res.data.searchBlogs)).toBe(true);
+    test("feed.searchBlogs refuses broken answers and keeps sibling fields", async () => {
+        for (const body of [null, {}, { data: "x" }, { data: { searchBlogs: {} } }]) {
+            await expect(fakeApi(body).api.feed.searchBlogs("q")).rejects.toThrow("Unexpected Boosty response");
+        }
+        for (const body of [{ data: {} }, { data: { searchBlogs: [null, { rank: 1 }] } }]) {
+            expect(Array.isArray((await fakeApi(body).api.feed.searchBlogs("q")).data.searchBlogs)).toBe(true);
         }
         const { api } = fakeApi({ data: { searchBlogs: [], total: 5 } });
         expect((await api.feed.searchBlogs("q")).data).toEqual({ searchBlogs: [], total: 5 } as any);

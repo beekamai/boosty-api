@@ -4,12 +4,16 @@ import { Comment, CommentsResponse, RepliesResponse } from "../types/comment";
 import { listBody } from "../types/list";
 import type { ReactionName } from "../types/reactions";
 
+/**
+ * A page holds comments in the order they were written. Without `offset`, "top" gives the newest ones.
+ * Go back with `order: "top"` and the `intId` of the first comment you have, go forward with `order: "bottom"`
+ * and the `intId` of the last one. `extra.isLast === false` means there are older comments.
+ */
 export interface ListCommentsOptions {
-    offset?: string;
+    offset?: number | string;
     limit?: number;
     replyLimit?: number;
-    /** For example "top". */
-    order?: string;
+    order?: "top" | "bottom" | (string & {});
 }
 
 export class CommentsResource extends BaseResource {
@@ -39,7 +43,7 @@ export class CommentsResource extends BaseResource {
         blogName: string,
         postId: string,
         parentIntId: number,
-        options: { offset?: string; limit?: number; order?: string } = {}
+        options: Omit<ListCommentsOptions, "replyLimit"> = {}
     ): Promise<RepliesResponse> {
         const json = await this.core.request(
             "GET",
@@ -53,7 +57,7 @@ export class CommentsResource extends BaseResource {
      * Create a comment, or a reply if `replyId` is passed.
      * @experimental POST /v1/blog/{blog}/post/{postId}/comment/ — verify the body format on traffic.
      * @param data comment content blocks (same as a post: text/link/image/smile).
-     * @param options.replyId `intId` of the parent comment; `replyToId` is its older name.
+     * @param options.replyId `intId` of the comment you answer, a reply inside a thread included; `replyToId` is its older name.
      */
     async create(
         blogName: string,

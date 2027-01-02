@@ -1,5 +1,6 @@
 /* resources/stats.ts — blog owner's analytics: totals, charts, events, visits, referrals, reports. */
 import { BaseResource, apiPath, commaList } from "../http";
+import { objectBody, sparseListBody } from "../types/list";
 import {
     BlogCharts,
     BlogEventsResponse,
@@ -12,6 +13,7 @@ import {
     StatReportResponse,
     StatSearchResponse,
     VisitsResponse,
+    type BlogEventType,
 } from "../types/stats";
 
 /** Window of the visit and payment source tables (the API rejects "year" and "all"). */
@@ -27,8 +29,8 @@ export interface SourceStatOptions {
     offset?: string | number;
     /** "gt" or "lt": descending or ascending. The API rejects a request without it, so "gt" is the default. */
     order?: "gt" | "lt";
-    /** Visits: "view_count" or "view_uniq_count". Payments: no accepted value found. */
-    sortBy?: string;
+    /** Visits sort by views, payments by the money of one kind. */
+    sortBy?: "view_count" | "view_uniq_count" | "subscription" | "post" | "donation" | "donation_target" | (string & {});
     timestamp?: number;
 }
 
@@ -36,15 +38,17 @@ export interface StatEventsOptions {
     /** Unix time, seconds. */
     from?: number;
     to?: number;
-    /** For example "subscribe", "unsubscribe", "recurrent", "buy_post", "donation_target", "payout". */
-    eventTypes?: string[];
+    eventTypes?: BlogEventType[];
     userIds?: number[];
     limit?: number;
     offset?: string | number;
 }
 
-/** Report kinds the API accepts; any other value is 400 invalid_param stat_type. */
-export type ReportType = "donations" | "subscriptions" | "holds" | "payouts";
+/** Report kinds of the web client. The first four were checked live. The `blog_visits_*` ones take `period`, not `to`. */
+export type ReportType =
+    | "donations" | "subscriptions" | "holds" | "payouts"
+    | "all" | "paid_posts" | "paid_bundles" | "unsubscribe_reasons"
+    | "payments_refers" | "payments_utm" | "blog_visits_refers" | "blog_visits_utm";
 
 export class StatsResource extends BaseResource {
     /**
@@ -52,7 +56,7 @@ export class StatsResource extends BaseResource {
      * @verified GET /v1/blog/stat/{blog}/current (live 200 on the owner's blog)
      */
     async summary(blogName: string): Promise<BlogSummary> {
-        return new BlogSummary(await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/current`));
+        return new BlogSummary(objectBody(await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/current`)));
     }
 
     /**
@@ -63,7 +67,7 @@ export class StatsResource extends BaseResource {
      */
     async metrics(blogName: string, from: number, to: number): Promise<BlogMetrics> {
         const json = await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/metrics`, { params: { from, to } });
-        return new BlogMetrics(json);
+        return new BlogMetrics(objectBody(json));
     }
 
     /**
@@ -75,7 +79,7 @@ export class StatsResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogName}/stat/data`, {
             params: { last_time: options.lastTime, limit: options.limit },
         });
-        return new BlogCharts(json);
+        return new BlogCharts(objectBody(json));
     }
 
     /**
@@ -93,7 +97,7 @@ export class StatsResource extends BaseResource {
                 offset: options.offset,
             },
         });
-        return new BlogEventsResponse(json);
+        return new BlogEventsResponse(sparseListBody(json, "data"));
     }
 
     /**
@@ -104,7 +108,7 @@ export class StatsResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/visits`, {
             params: sourceParams(options),
         });
-        return new VisitsResponse(json);
+        return new VisitsResponse(sparseListBody(json, "data", "visits"));
     }
 
     /**
@@ -115,7 +119,7 @@ export class StatsResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/payments/analytics`, {
             params: sourceParams(options),
         });
-        return new PaymentSourcesResponse(json);
+        return new PaymentSourcesResponse(sparseListBody(json, "data", "payments"));
     }
 
     /**
@@ -123,7 +127,7 @@ export class StatsResource extends BaseResource {
      * @verified GET /v1/blog/referral/{blog}/stat/ (live 200 on the owner's blog)
      */
     async referrals(blogName: string): Promise<ReferralStats> {
-        return new ReferralStats(await this.core.request("GET", apiPath`/v1/blog/referral/${blogName}/stat/`));
+        return new ReferralStats(objectBody(await this.core.request("GET", apiPath`/v1/blog/referral/${blogName}/stat/`)));
     }
 
     /**
@@ -137,31 +141,34 @@ export class StatsResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/referral/${blogName}/user/`, {
             params: { limit: options.limit, offset: options.offset, only_bloggers: options.onlyBloggers },
         });
-        return new ReferralUsersResponse(json);
+        return new ReferralUsersResponse(sparseListBody(json, "data", "referrals"));
     }
 
     /**
      * Search among the blog's subscribers.
-     * @verified GET /v1/blog/stat/{blog}/search (live 200 on the owner's blog; no match, so rows are untyped)
+     * @verified GET /v1/blog/stat/{blog}/search (live 200 on the owner's blog)
      * @param chunk the search string, at least 3 characters: shorter or missing answers 400 invalid_param.
      */
     async searchUsers(blogName: string, chunk: string, options: { limit?: number } = {}): Promise<StatSearchResponse> {
         const json = await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/search`, {
             params: { chunk, limit: options.limit },
         });
-        return new StatSearchResponse(json);
+        return new StatSearchResponse(sparseListBody(json, "data"));
     }
 
     /**
      * Statistics of one post.
-     * @experimental GET /v1/blog/stat/{blog}/post/{postId} — from the web client; the owner had no posts, an unknown post is 404.
+     * @experimental GET /v1/blog/stat/{blog}/post/{postId}, from the web client; the owner had no posts, an unknown post is 404.
      */
     async post(blogName: string, postId: string): Promise<PostStat> {
-        return new PostStat(await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/post/${postId}`));
+        const json = objectBody(await this.core.request("GET", apiPath`/v1/blog/stat/${blogName}/post/${postId}`));
+        if (!json.data?.stat) throw new TypeError("Unexpected Boosty response: no post statistics");
+        return new PostStat(json);
     }
 
     /**
-     * Build a report and return its descriptor (`report.url` is the file link). The server creates the report on this call.
+     * Start building a report; every call makes a new one. Poll `reportInfo` until `report.status` is "completed":
+     * only then `report.url` holds the file.
      * @verified GET /v1/blog/stat/{blog}/csv/donations (live 200 on the owner's blog; the body is JSON, not CSV)
      * @param options.from period start, unix seconds.
      * @param options.period period name, for example "month".

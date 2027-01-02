@@ -56,3 +56,12 @@ export class MediaPostsResponse extends BaseObject {
         this.data = listItems(data?.data?.mediaPosts, MediaPost);
     }
 }
+
+
+/** Number of media per kind (GET /v1/blog/{blog}/media_album/counters/). */
+export class MediaCounters extends BaseObject {
+    declare image?: number;
+    declare okVideo?: number;
+    declare bunnyVideo?: number;
+    declare audioFile?: number;
+}

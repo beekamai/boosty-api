@@ -36,12 +36,11 @@ describe("user reads", () => {
         expect(res.total).toBe(1);
     });
 
-    test("subscriptions defaults with_follow to false and survives odd bodies", async () => {
-        for (const body of [null, {}, { data: null }]) {
-            const { user, calls } = fake(body);
-            expect((await user.subscriptions()).data).toEqual([]);
-            expect(calls[0].url.searchParams.get("with_follow")).toBe("false");
-        }
+    test("subscriptions defaults with_follow to false and refuses broken answers", async () => {
+        const { user, calls } = fake({ data: null });
+        expect((await user.subscriptions()).data).toEqual([]);
+        expect(calls[0].url.searchParams.get("with_follow")).toBe("false");
+        for (const body of [null, {}]) await expect(fake(body).user.subscriptions()).rejects.toThrow("Unexpected Boosty response");
     });
 
     test("sessions lifts sessions out of data", async () => {
@@ -51,9 +50,8 @@ describe("user reads", () => {
         expect(calls[0].url.pathname).toBe("/v1/user/session/");
         expect(res.sessions[0]).toBeInstanceOf(ActiveSession);
         expect(res.sessions[0].flags?.isCurrent).toBe(true);
-        for (const body of [null, {}, { data: {} }, { data: { sessions: "x" } }]) {
-            expect((await fake(body).user.sessions()).sessions).toEqual([]);
-        }
+        expect((await fake({ data: {} }).user.sessions()).sessions).toEqual([]);
+        for (const body of [null, {}, { data: { sessions: "x" } }]) await expect(fake(body).user.sessions()).rejects.toThrow("Unexpected Boosty response");
     });
 
     test("notificationSettings requests all transports by default", async () => {
@@ -80,7 +78,7 @@ describe("user reads", () => {
         expect(calls[0].url.searchParams.get("currency")).toBe("RUB");
         expect(res.data[0]).toBeInstanceOf(PaymentBind);
         expect(res.extra?.allowDeleteLastBind).toBe(true);
-        expect((await fake(null).user.paymentCards()).data).toEqual([]);
+        await expect(fake(null).user.paymentCards()).rejects.toThrow("Unexpected Boosty response");
     });
 
     test("availableBlogCurrencies", async () => {
@@ -88,9 +86,7 @@ describe("user reads", () => {
         expect((await user.availableBlogCurrencies()).currencies).toEqual(["RUB"]);
         expect(calls[0].method).toBe("GET");
         expect(calls[0].url.pathname).toBe("/v1/user/current/blog_currency/available/");
-        for (const body of [null, {}, { data: { currencies: null } }]) {
-            expect((await fake(body).user.availableBlogCurrencies()).currencies).toEqual([]);
-        }
+        expect((await fake({ data: { currencies: null } }).user.availableBlogCurrencies()).currencies).toEqual([]);
     });
 });
 
@@ -144,9 +140,26 @@ describe("user writes", () => {
             can_send_donation: "true",
             can_send_my_authors: "false",
             can_send_paid_subscribers: "true",
-            can_send_subscribers: "true",
+            can_send_subscribers: "false",
             can_send_payers: "true",
         });
+    });
+
+    test("narrowing who may write switches the wider circles off", async () => {
+        const open = { sendMsgLevelId: 5, canSendAll: true, canSendDonation: false, canSendMyAuthors: false, canSendPaidSubscribers: false, canSendSubscribers: true, candSendPayers: false };
+        const sent = async (settings: object) => {
+            const { user, calls } = fake({ id: 1, dialogSettings: open });
+            await user.updateDialogSettings(settings);
+            const form = new URLSearchParams(calls[1].body ?? "");
+            return ["can_send_all", "can_send_subscribers", "can_send_paid_subscribers", "send_msg_level_id"].map((key) => form.get(key)).join();
+        };
+        expect(await sent({ sendMsgLevelId: 42 })).toBe("false,false,true,42");
+        expect(await sent({ canSendPaidSubscribers: true })).toBe("false,false,true,0");
+        expect(await sent({ canSendSubscribers: true })).toBe("false,true,false,0");
+        expect(await sent({ canSendDonation: true })).toBe("false,true,false,5");
+        expect(await sent({ canSendPaidSubscribers: true, canSendAll: true })).toBe("true,false,true,0");
+        expect(await sent({ canSendPaidSubscribers: false })).toBe("true,true,false,0");
+        expect(await sent({ sendMsgLevelId: 0 })).toBe("true,true,false,0");
     });
 
     test("setLocale sends the language part only", async () => {

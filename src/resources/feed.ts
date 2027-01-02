@@ -1,6 +1,6 @@
 /* resources/feed.ts — general feed and search. */
 import { BaseResource, commaList } from "../http";
-import { listBody } from "../types/list";
+import { listBody, sparseListBody } from "../types/list";
 import { PostsResponse } from "../types/post";
 import { SearchBlogsResponse } from "../types/blog";
 
@@ -58,6 +58,6 @@ export class FeedResource extends BaseResource {
         const json = await this.core.request("GET", `/v1/search/blog/`, {
             params: { search_query: query, limit: options.limit ?? 10, offset: options.offset },
         });
-        return new SearchBlogsResponse(json);
+        return new SearchBlogsResponse(sparseListBody(json, "data", "searchBlogs"));
     }
 }

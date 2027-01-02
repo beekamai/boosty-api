@@ -33,10 +33,13 @@ row("Paying subscribers", summary.paidCount);
 row("Followers", summary.followersCount);
 
 console.log(`\nLast ${days} days`);
-row("Earned", money(period.totalMoney));
+row("Earned, after the fee", money(period.totalMoney));
 row("  from subscriptions", money(period.incSubscribersMoney + period.recurrentsMoney + period.upSubscribersMoney));
 row("  from donations", money(period.donationsMoney));
 row("  from paid posts", money(period.postSaleMoney));
+row("  from paid messages", money(period.messagesSaleMoney));
+row("  from bundles", money(period.bundleSaleMoney));
+row("  from gifts", money(period.giftsSaleMoney));
 row("New subscribers", `+${period.incSubscribers}`);
 row("Unsubscribed", `-${period.decSubscribers}`);
 row("Renewals", period.recurrents);

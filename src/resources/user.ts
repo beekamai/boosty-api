@@ -1,5 +1,6 @@
 /* resources/user.ts — the current user: profile, account settings, sessions, notification switches. */
 import { BaseResource, apiPath } from "../http";
+import { objectBody, sparseListBody } from "../types/list";
 import {
     ActiveSessionsResponse,
     BlogCurrenciesResponse,
@@ -13,6 +14,17 @@ import {
 } from "../types/account";
 import { CurrentUser } from "../types/users";
 
+/** What a narrower audience implies for the wider ones, unless the caller says otherwise. */
+function narrowed(given: DialogSettingsUpdate): DialogSettingsUpdate {
+    /* "Level 42 only" is the paid switch plus a level: one cannot be left without the other. */
+    const off = given.sendMsgLevelId === 0 ? { canSendPaidSubscribers: false } : given.canSendPaidSubscribers === false ? { sendMsgLevelId: 0 } : {};
+    if (given.sendMsgLevelId) return { canSendAll: false, canSendSubscribers: false, canSendPaidSubscribers: true };
+    if (given.canSendPaidSubscribers) return { canSendAll: false, canSendSubscribers: false, sendMsgLevelId: 0 };
+    if (given.canSendSubscribers) return { canSendAll: false, canSendPaidSubscribers: false, sendMsgLevelId: 0 };
+    if (given.canSendDonation || given.canSendMyAuthors || given.canSendPayers) return { ...off, canSendAll: false };
+    return off;
+}
+
 export class UserResource extends BaseResource {
     /**
      * Data of the current authorized user.
@@ -20,12 +32,12 @@ export class UserResource extends BaseResource {
      */
     async current(): Promise<CurrentUser> {
         const json = await this.core.request("GET", `/v1/user/current`);
-        return new CurrentUser(json);
+        return new CurrentUser(objectBody(json));
     }
 
     /**
      * A page of the blogs the current user is subscribed to.
-     * @verified GET /v1/user/subscriptions (live 200: `{ data, total, offset, limit }`; the owner's account had no subscriptions, so items are untyped).
+     * @verified GET /v1/user/subscriptions (live 200: `{ data, total, offset, limit }`).
      */
     async subscriptions(
         options: { limit?: number; offset?: number; withFollow?: boolean } = {}
@@ -33,7 +45,7 @@ export class UserResource extends BaseResource {
         const json = await this.core.request("GET", `/v1/user/subscriptions`, {
             params: { limit: options.limit, offset: options.offset, with_follow: options.withFollow ?? false },
         });
-        return new SubscriptionsResponse(json);
+        return new SubscriptionsResponse(sparseListBody(json, "data"));
     }
 
     /**
@@ -42,7 +54,7 @@ export class UserResource extends BaseResource {
      */
     async sessions(): Promise<ActiveSessionsResponse> {
         const json = await this.core.request("GET", `/v1/user/session/`);
-        return new ActiveSessionsResponse(json);
+        return new ActiveSessionsResponse(sparseListBody(json, "data", "sessions"));
     }
 
     /**
@@ -67,7 +79,7 @@ export class UserResource extends BaseResource {
         const json = await this.core.request("GET", `/v1/payment/bind/list`, {
             params: { payment_partner: "advpay", deleted: options.withDeleted ?? false, currency: options.currency },
         });
-        return new PaymentBindsResponse(json);
+        return new PaymentBindsResponse(sparseListBody(json, "data"));
     }
 
     /**
@@ -76,7 +88,7 @@ export class UserResource extends BaseResource {
      */
     async availableBlogCurrencies(): Promise<BlogCurrenciesResponse> {
         const json = await this.core.request("GET", `/v1/user/current/blog_currency/available/`);
-        return new BlogCurrenciesResponse(json);
+        return new BlogCurrenciesResponse(sparseListBody(json, "data", "currencies"));
     }
 
     /**
@@ -113,8 +125,9 @@ export class UserResource extends BaseResource {
     }
 
     /**
-     * Change who may start a conversation with the user. The web client always posts the full set, so the
-     * fields you omit are filled from the current settings (one extra GET /v1/user/current).
+     * Change who may start a conversation with the user. The endpoint takes the full set, so the fields you omit are
+     * filled from the current settings (one extra GET /v1/user/current). Narrowing the circle switches the wider ones
+     * off, like the radio buttons of the web client: `{ sendMsgLevelId: 42 }` leaves no "everyone" behind.
      * @experimental POST /v1/user/dialog_settings — from the web client (form body, snake_case keys).
      * @throws TypeError if a switch is neither given nor known from the current settings: pass every switch then.
      */
@@ -122,7 +135,7 @@ export class UserResource extends BaseResource {
         const current = (await this.current()).dialogSettings ?? {};
         const given = Object.fromEntries(Object.entries(settings).filter(([, v]) => v != null));
         /* Responses spell the payers switch "candSendPayers". */
-        const s: DialogSettingsUpdate = { ...current, canSendPayers: current.canSendPayers ?? current.candSendPayers, ...given };
+        const s: DialogSettingsUpdate = { ...current, canSendPayers: current.canSendPayers ?? current.candSendPayers, ...narrowed(given), ...given };
         const switches = [s.canSendAll, s.canSendDonation, s.canSendMyAuthors, s.canSendPaidSubscribers, s.canSendSubscribers, s.canSendPayers];
         if (switches.some((v) => typeof v !== "boolean")) {
             throw new TypeError("updateDialogSettings could not read every current switch: pass all of them");
@@ -149,9 +162,9 @@ export class UserResource extends BaseResource {
     }
 
     /**
-     * Log devices out. The request carries no session id, so it cannot target one device, and whether the
-     * calling session survives is unverified: assume it ends every session, this one included, and a bot
-     * calling it then has to log in again. Pass `{ includingCurrent: true }` to confirm that.
+     * Log devices out. The request carries no session id, so it cannot target one device. The web client promises that
+     * the current session survives, but for this library that is unverified: a bot may have to log in again, and
+     * `{ includingCurrent: true }` confirms you are ready for it.
      * @experimental DELETE /v1/user/session/ — from the web client.
      * @throws TypeError without the confirmation.
      */
