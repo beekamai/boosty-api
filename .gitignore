@@ -1,5 +1,6 @@
 # Secrets — do NOT commit access tokens
 auth.json
+auth.json.lock
 
 # Dependencies
 node_modules/

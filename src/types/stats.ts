@@ -39,6 +39,13 @@ export class BlogMetrics extends BaseObject {
     declare giftsSaleMoney: number;
     declare donations: number;
     declare donationsMoney: number;
+    /** Of the donations: for the author's page, in dialogs, under posts. */
+    declare donatAuthor?: number;
+    declare donatDialog?: number;
+    declare donatPost?: number;
+    declare refunds?: number;
+    declare commissionCompensation?: number;
+    /** Number of users with payments on hold, not money. */
     declare holds: number;
     declare referal: number;
     declare referalMoney: number;
@@ -77,10 +84,17 @@ export interface StatExtra {
     isLast?: boolean;
 }
 
+/** Event kinds the web client knows. */
+export type BlogEventType =
+    | "subscribe" | "unsubscribe" | "unsubscribe_cancel" | "up_subscription" | "recurrent" | "referal" | "referal_out"
+    | "buy_post" | "buy_message" | "buy_bundle" | "buy_gift" | "get_gift" | "refund" | "commission_compensation"
+    | "donation_author" | "donation_dialog" | "donation_post" | "donation_target"
+    | "payout" | "payout_error" | "hold" | "hold_approve" | "hold_cancel"
+    | (string & {});
+
 /** A money or subscription event (GET /v1/blog/stat/{blog}/events). */
 export class BlogEvent extends BaseObject {
-    /** For example "subscribe", "recurrent", "buy_post", "donation_target", "payout". */
-    declare eventType: string;
+    declare eventType: BlogEventType;
     declare switchType?: string;
     declare amount?: number;
     /** Unix time, seconds. */
@@ -130,9 +144,20 @@ export class VisitsResponse extends BaseObject {
     }
 }
 
-/** Payments by source (GET /v1/blog/stat/{blog}/payments/analytics). Row fields are not typed: none were seen live. */
+/** Money of one source (a referer host or a utm tag). Fields come from the web client: no row was seen live. */
+export interface PaymentSource {
+    source?: string;
+    subscription?: number;
+    donation?: number;
+    donationTarget?: number;
+    post?: number;
+    bundle?: number;
+    [key: string]: any;
+}
+
+/** Payments by source (GET /v1/blog/stat/{blog}/payments/analytics). */
 export class PaymentSourcesResponse extends BaseObject {
-    declare payments: Record<string, any>[];
+    declare payments: PaymentSource[];
     declare extra?: StatExtra;
 
     constructor(data: Record<string, any> | null = {}) {
@@ -155,9 +180,9 @@ export class ReferralStats extends BaseObject {
     }
 }
 
-/** Users brought in by the referral programme (GET /v1/blog/referral/{blog}/user/). Row fields are not typed. */
+/** Users brought in by the referral programme (GET /v1/blog/referral/{blog}/user/). Row fields come from the web client. */
 export class ReferralUsersResponse extends BaseObject {
-    declare referrals: Record<string, any>[];
+    declare referrals: { blogUrl?: string; name?: string; createdAt?: number; isBlogger?: boolean; income?: number; [key: string]: any }[];
     declare extra?: StatExtra;
 
     constructor(data: Record<string, any> | null = {}) {
@@ -167,9 +192,9 @@ export class ReferralUsersResponse extends BaseObject {
     }
 }
 
-/** Subscriber search (GET /v1/blog/stat/{blog}/search). Rows are not typed: no match was seen live. */
+/** Subscriber search (GET /v1/blog/stat/{blog}/search). */
 export class StatSearchResponse extends BaseObject {
-    declare users: Record<string, any>[];
+    declare users: { id: number; name?: string; email?: string; [key: string]: any }[];
 
     constructor(data: Record<string, any> | null = {}) {
         super(data ?? {});
@@ -177,17 +202,24 @@ export class StatSearchResponse extends BaseObject {
     }
 }
 
-/** Statistics of one post (GET /v1/blog/stat/{blog}/post/{postId}). Fields are not typed: the owner had no posts. */
+/** Views of one post (GET /v1/blog/stat/{blog}/post/{postId}). The API wraps them as `{ data: { stat } }`. */
 export class PostStat extends BaseObject {
+    declare viewCount?: number;
+    declare viewUniqCount?: number;
+    declare teaserViewCount?: number;
+    declare teaserViewUniqCount?: number;
+    declare sumViewUniqCount?: number;
+
     constructor(data: Record<string, any> | null = {}) {
-        super(data ?? {});
+        super(data?.data?.stat ?? {});
     }
 }
 
-/** A generated report: `url` is the file link, `status` the build state. */
+/** A generated report. */
 export class StatReport extends BaseObject {
     declare type: string;
-    declare status: string;
+    declare status: "processing" | "completed" | "failed" | (string & {});
+    /** The file, once `status` is "completed". The web client downloads it with the Authorization header. */
     declare url?: string;
     declare webUrl?: string;
     /** Unix time, seconds. */

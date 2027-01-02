@@ -42,3 +42,11 @@ export class SearchBlogsResponse extends BaseObject {
         };
     }
 }
+
+
+/** A tag of the blog's posts with the number of posts under it. */
+export class BlogTag extends BaseObject {
+    declare id: number;
+    declare title: string;
+    declare count?: number;
+}

@@ -32,6 +32,9 @@ export class SubscriptionLevel extends BaseObject {
     /** Duplicates isHidden / isArchived / isLimited. */
     declare flags?: { isHidden?: boolean; isArchived?: boolean; isLimited?: boolean };
     declare count?: { availableSlots?: number };
+    declare hasActivePromo?: boolean;
+    declare isThankMessageEnabled?: boolean;
+    declare externalApps?: Record<string, any>;
 }
 
 export class SubscriptionLevelsResponse extends BaseObject {

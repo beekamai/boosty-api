@@ -83,7 +83,7 @@ describe("stats paths and queries", () => {
     });
 
     test("visits and payment sources send type, period and the default order", async () => {
-        const { stats, calls } = fakeStats({ data: { all: { viewCount: 1, viewUniqCount: 1 }, visits: [{ source: "a" }] } });
+        const { stats, calls } = fakeStats({ data: { all: { viewCount: 1, viewUniqCount: 1 }, visits: [{ source: "a" }], payments: [] } });
         const v = await stats.visits("blog", { type: "referer", period: "month", sortBy: "view_count" });
         expect(calls[0].url.pathname).toBe("/v1/blog/stat/blog/visits");
         expect(calls[0].url.search).toBe("?type=referer&period=month&order=gt&sort_by=view_count");
@@ -117,16 +117,16 @@ describe("stats paths and queries", () => {
     });
 
     test("empty list filters are left out instead of sent as key=", async () => {
-        const { stats, calls } = fakeStats({});
+        const { stats, calls } = fakeStats({ data: [] });
         await stats.events("blog", { eventTypes: [], userIds: [] });
         expect(calls[0].url.search).toBe("");
     });
 
     test("post stat encodes the post id as one segment", async () => {
-        const { stats, calls } = fakeStats({ views: 3 });
+        const { stats, calls } = fakeStats({ data: { stat: { viewCount: 3 } } });
         const p = await stats.post("blog", "a?b#c");
         expect(calls[0].url.pathname).toBe("/v1/blog/stat/blog/post/a%3Fb%23c");
-        expect(p.views).toBe(3);
+        expect(p.viewCount).toBe(3);
     });
 
     test("report and reportInfo", async () => {
@@ -149,8 +149,8 @@ describe("stats paths and queries", () => {
 });
 
 describe("stats tolerate odd bodies", () => {
-    test("lists fall back to empty arrays", async () => {
-        for (const body of ODD_BODIES) {
+    test("an empty answer is an empty list", async () => {
+        for (const body of ODD_BODIES.slice(2, 3)) {
             const { stats } = fakeStats(body);
             expect((await stats.events("b")).events).toEqual([]);
             expect((await stats.visits("b", { type: "utm", period: "day" })).visits).toEqual([]);
@@ -163,12 +163,16 @@ describe("stats tolerate odd bodies", () => {
         }
     });
 
-    test("plain objects survive null", async () => {
+    test("no answer is an error, never a balance of 0", async () => {
         const { stats } = fakeStats(null);
-        expect(await stats.summary("b")).toBeDefined();
-        expect(await stats.metrics("b", 1, 2)).toBeDefined();
-        expect(await stats.referrals("b")).toBeDefined();
-        expect(await stats.post("b", "p")).toBeDefined();
+        for (const read of [() => stats.summary("b"), () => stats.metrics("b", 1, 2), () => stats.referrals("b"), () => stats.post("b", "p"), () => stats.events("b"), () => stats.charts("b")]) {
+            await expect(read()).rejects.toThrow("Unexpected Boosty response");
+        }
+    });
+
+    test("post statistics are lifted out of data.stat", async () => {
+        const { stats } = fakeStats({ data: { stat: { viewCount: 5, sumViewUniqCount: 3 } } });
+        expect(await stats.post("b", "p")).toMatchObject({ viewCount: 5, sumViewUniqCount: 3 });
     });
 });
 

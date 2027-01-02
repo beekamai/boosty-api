@@ -66,6 +66,7 @@ export class Message extends BaseObject {
     /** Unix time, seconds. */
     declare createdAt?: number;
     declare authorId?: number;
+    /** @deprecated Boosty sends only `authorId`. */
     declare author?: BaseUser;
     declare data?: ContentItem[];
     declare attachments?: MessageAttachments;
@@ -101,16 +102,25 @@ export class MessagesResponse extends BaseObject {
     }
 }
 
+/** The API sends `{ data: [...], extra }` inside a dialog, not a bare array. */
+function latestMessages(messages: Record<string, any>): MessagesResponse {
+    return new MessagesResponse(Array.isArray(messages) ? { data: messages } : messages);
+}
+
 /** Conversation (direct messages with a blogger). */
 export class Dialog extends BaseObject {
     declare id: number;
+    /** @deprecated Boosty does not send it. Use `id`. */
     declare chatId?: number;
     /** Conversation partner — the real Boosty response field. */
     declare chatmate?: Chatmate;
     declare lastMessage?: Message;
-    /** Unread count (the real field is `unreadMsgCount`; `unreadCount` is an alias kept for compatibility). */
+    /** The latest messages, oldest first. Only from `messaging.dialog`. */
+    declare messages?: MessagesResponse;
     declare unreadMsgCount?: number;
+    /** @deprecated Boosty does not send it. Use `unreadMsgCount`. */
     declare unreadCount?: number;
+    /** @deprecated Boosty does not send it. Use `relation.isBlackListed` of `messaging.dialog`. */
     declare isBlocked?: boolean;
     declare createdAt?: number;
     /** Permissions for this conversation. */
@@ -124,6 +134,7 @@ export class Dialog extends BaseObject {
         if (data.chatmate) this.chatmate = new Chatmate(data.chatmate);
         if (data.lastMessage) this.lastMessage = new Message(data.lastMessage);
         if (data.relation) this.relation = new DialogRelation(data.relation);
+        if (data.messages && typeof data.messages === "object") this.messages = latestMessages(data.messages);
     }
 }
 
@@ -135,7 +146,7 @@ export class DialogWithUser extends BaseObject {
     declare id?: number;
     declare relation?: DialogRelation;
     declare chatmate?: Chatmate;
-    /** Recent messages, paged like `messaging.messages` — returned only for an existing conversation. */
+    /** The latest messages, oldest first. Only for an existing conversation. */
     declare messages?: MessagesResponse;
     declare unreadMsgCount?: number;
     declare createdAt?: number;
@@ -147,10 +158,7 @@ export class DialogWithUser extends BaseObject {
         super(data);
         if (data.chatmate) this.chatmate = new Chatmate(data.chatmate);
         if (data.relation) this.relation = new DialogRelation(data.relation);
-        // The API sends { data: [...], extra }, not a bare array
-        if (data.messages && typeof data.messages === "object") {
-            this.messages = new MessagesResponse(Array.isArray(data.messages) ? { data: data.messages } : data.messages);
-        }
+        if (data.messages && typeof data.messages === "object") this.messages = latestMessages(data.messages);
     }
 }
 
@@ -162,4 +170,24 @@ export class DialogsResponse extends BaseObject {
         super(data ?? {});
         this.data = listItems(data?.data, Dialog);
     }
+}
+
+
+/** Filters of a mass message. Together they narrow the circle. */
+export interface BroadcastAudience {
+    levelIds?: number[];
+    /** How many months the subscription has lasted. */
+    monthsFrom?: number;
+    monthsTo?: number;
+    /** How much the person has paid in total. */
+    spentFrom?: number;
+    spentTo?: number;
+    /** People who cancelled a paid subscription. */
+    cancelled?: boolean;
+}
+
+/** People a mass message would reach. The rows are not typed: none was seen live. */
+export class BroadcastAudienceResponse extends BaseObject {
+    declare data?: Record<string, any>[] | Record<string, any>;
+    declare extra?: { offset?: number; total?: number };
 }

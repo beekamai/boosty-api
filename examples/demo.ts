@@ -2,6 +2,7 @@ import { API } from "../src/client";
 import { BoostyError } from "../src/http";
 import { logger } from "../src/utils/logging";
 import { interactiveLogin } from "../src/utils/browser_login";
+import { printable } from "../src/utils/printable";
 
 /**
  * Демонстрация клиента.
@@ -33,12 +34,12 @@ async function main() {
 async function demoAnonymous(api: API) {
     try {
         const post = await api.posts.get(DEMO_BLOG, DEMO_POST_ID, { commentsLimit: 5 });
-        logger.info(`Пост: "${post.title ?? "(без названия)"}"`);
+        logger.info(`Пост: "${printable(post.title ?? "(без названия)")}"`);
         logger.info(`URL: ${post.url}`);
         logger.info(`Доступ к контенту: ${post.hasAccess}`);
 
         const [text] = post.text;
-        if (text) logger.info(`Текст (фрагмент): ${text.slice(0, 200)}`);
+        if (text) logger.info(`Текст (фрагмент): ${printable(text.slice(0, 200))}`);
 
         if (post.hasAccess === false) {
             logger.info(

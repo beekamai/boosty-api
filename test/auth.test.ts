@@ -217,6 +217,12 @@ describe("boosty-api login", () => {
         expect(await runCli(["login", `--cookie=${cookieHeader()}`, "--file", file], d)).toBe(0);
         expect(JSON.parse(readFileSync(file, "utf-8"))).toMatchObject({ access_token: "AT-1", refresh_token: "RT-1", device_id: "device-1" });
         expect(d.outLines.join("\n")).toContain("Logged in as Mara");
+
+        /* Another account's cookie must not replace a working session by accident. */
+        const other = cookieHeader(authCookie("AT-9", "RT-9"));
+        expect(await runCli(["login", `--cookie=${other}`, "--file", file], d)).toBe(0);
+        expect(JSON.parse(readFileSync(file, "utf-8")).refresh_token).toBe("RT-1");
+        expect(d.outLines.at(-1)).toContain("--force");
         expect([...d.outLines, ...d.errLines].join("\n")).not.toMatch(/AT-1|RT-1/);
     });
 

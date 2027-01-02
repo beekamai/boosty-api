@@ -38,11 +38,12 @@ export class AuthData {
     user_agent: string | null;
 
     constructor(data: Partial<AuthData> = {}) {
-        this.access_token = data.access_token ?? null;
-        this.refresh_token = data.refresh_token ?? null;
-        this.expires_at = data.expires_at ?? null;
-        this.device_id = data.device_id ?? null;
-        this.user_agent = data.user_agent ?? null;
+        // A copied auth.json.example holds empty strings: they mean "not set", not a token
+        this.access_token = data.access_token || null;
+        this.refresh_token = data.refresh_token || null;
+        this.expires_at = data.expires_at || null;
+        this.device_id = data.device_id || null;
+        this.user_agent = data.user_agent || null;
     }
 
     static fromTokens(tokens: AuthTokens, userAgent: string | null = null): AuthData {
@@ -116,13 +117,15 @@ export class AuthData {
      * If expires_at is not set, treat it as not expired (rely on the reactive 401 refresh).
      */
     get isExpired(): boolean {
-        if (!this.expires_at) return false;
-        let exp = Number(this.expires_at);
-        if (!Number.isFinite(exp)) return false;
-        // The Boosty cookie (`auth.expiresAt`) reports time in milliseconds, while the /oauth/token/
-        // response reports it in seconds. Normalize to seconds so the unit comparison is correct.
-        if (exp > 1e12) exp = Math.floor(exp / 1000);
-        return Math.floor(Date.now() / 1000) >= exp - 60;
+        const expiry = this.expiryMs;
+        return expiry !== null && Date.now() >= expiry - 60_000;
+    }
+
+    /** `expires_at` in milliseconds, whichever unit it is kept in; null if it is not set. */
+    get expiryMs(): number | null {
+        const exp = Number(this.expires_at);
+        if (!this.expires_at || !Number.isFinite(exp)) return null;
+        return exp < 1e12 ? exp * 1000 : exp;
     }
 
     toDict(): Record<string, string | null> {
@@ -145,10 +148,9 @@ export class AuthData {
         this.access_token = accessToken;
         this.refresh_token = refreshToken;
 
+        // Unknown lifetime is null (wait for a 401): the old date has passed and would force a refresh on every request
         const expiresIn = Number(responseData["expires_in"]);
-        this.expires_at = Number.isFinite(expiresIn)
-            ? String(Math.floor(Date.now() / 1000) + expiresIn)
-            : this.expires_at;
+        this.expires_at = expiresIn > 0 && Number.isFinite(expiresIn) ? String(Math.floor(Date.now() / 1000) + expiresIn) : null;
 
         // device_id is usually not returned, but if it is — keep it.
         if (responseData["device_id"]) this.device_id = responseData["device_id"];
@@ -169,7 +171,15 @@ export abstract class ABCAuthDataResolver {
     authData!: AuthData;
 
     abstract loadAuthData(): AuthData;
-    abstract saveAuthData(): void;
+    abstract saveAuthData(): void | Promise<void>;
+
+    /** Called before a refresh spends the old token. Throw here if the new one could not be saved. */
+    assertWritable(): void | Promise<void> {}
+
+    /** Runs a refresh while nobody else refreshes the same store. Override it for a store shared by processes. */
+    exclusive<T>(refresh: () => Promise<T>): Promise<T> {
+        return refresh();
+    }
 
     toJSON(): Record<string, unknown> {
         return { authData: "[redacted]" };

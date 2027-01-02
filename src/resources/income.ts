@@ -10,8 +10,10 @@ import {
     PayoutHistoryResponse,
     PayoutMethod,
     PostSalesResponse,
+    SalesDays,
     SalesSeries,
 } from "../types/income";
+import { listBody, listItems, objectBody, sparseListBody } from "../types/list";
 
 export type SaleType = "subscription" | "donation" | "purchase" | "single" | "all";
 
@@ -75,23 +77,23 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/sales/post/`, {
             params: { ...salesQuery(options), post_ids: commaList(options.postIds) },
         });
-        return new PostSalesResponse(json ?? {});
+        return new PostSalesResponse(sparseListBody(json, "data", "postsSales"));
     }
 
     /**
      * Donations received by the blog, with the donor and amount.
-     * `type` narrows by what the donation was attached to (live values: "post", "dialog"; others answer 400);
-     * `targetId` narrows to one post or dialog.
+     * `type` narrows by what the donation was attached to: a post, a dialog or the author's page.
+     * `targetId` narrows to one post, dialog or target (for a target the web client leaves `type` out).
      * @verified GET /v1/blog/{blog}/sales/donation/ (live 200 on the owner's blog)
      */
     async donations(
         blogUrl: string,
-        options: SalesListOptions & { type?: string; targetId?: number } = {}
+        options: SalesListOptions & { type?: "post" | "dialog" | "author" | (string & {}); targetId?: number } = {}
     ): Promise<DonationSalesResponse> {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/sales/donation/`, {
             params: { ...salesQuery(options), type: options.type, target_id: options.targetId },
         });
-        return new DonationSalesResponse(json ?? {});
+        return new DonationSalesResponse(sparseListBody(json, "data", "donationsSales"));
     }
 
     /**
@@ -105,7 +107,7 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/sales/bundle/`, {
             params: { ...salesQuery(options), bundle_ids: commaList(options.bundleIds) },
         });
-        return new BundleSalesResponse(json ?? {});
+        return new BundleSalesResponse(sparseListBody(json, "data", "bundlesSales"));
     }
 
     /**
@@ -116,7 +118,7 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/sales/hold/`, {
             params: { limit: options.limit, offset: cursor(options.offset) },
         });
-        return new HoldsResponse(json ?? {});
+        return new HoldsResponse(sparseListBody(json, "data", "holds"));
     }
 
     /**
@@ -130,7 +132,7 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/sales/dialog_broadcast_message/`, {
             params: { limit: options.limit, offset: cursor(options.offset) },
         });
-        return new BroadcastMessageStatsResponse(json ?? {});
+        return new BroadcastMessageStatsResponse(sparseListBody(json, "data", "dialogBroadcastMessagesStat"));
     }
 
     /**
@@ -141,7 +143,7 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/post/paid/by_date`, {
             params: { from, to },
         });
-        return new SalesSeries(json ?? {});
+        return new SalesSeries(sparseListBody(json, "data"));
     }
 
     /**
@@ -149,11 +151,11 @@ export class IncomeResource extends BaseResource {
      * (an ISO string is rejected with 400, milliseconds with 500).
      * @verified GET /v1/blog/{blog}/post/paid/days (live 200 on the owner's blog; empty there, so items are untyped; no date → 400)
      */
-    async postSalesDays(blogUrl: string, date: number): Promise<SalesSeries> {
+    async postSalesDays(blogUrl: string, date: number): Promise<SalesDays> {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/post/paid/days`, {
             params: { date },
         });
-        return new SalesSeries(json ?? {});
+        return new SalesDays(sparseListBody(json, "data"));
     }
 
     /**
@@ -164,18 +166,18 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/bundle/paid/by_date`, {
             params: { from, to },
         });
-        return new SalesSeries(json ?? {});
+        return new SalesSeries(sparseListBody(json, "data"));
     }
 
     /**
      * Days of one month that have paid bundle sales. `date` is a unix timestamp in seconds inside the month.
      * @verified GET /v1/blog/{blog}/bundle/paid/days (live 200 on the owner's blog; empty there, so items are untyped)
      */
-    async bundleSalesDays(blogUrl: string, date: number): Promise<SalesSeries> {
+    async bundleSalesDays(blogUrl: string, date: number): Promise<SalesDays> {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/bundle/paid/days`, {
             params: { date },
         });
-        return new SalesSeries(json ?? {});
+        return new SalesDays(sparseListBody(json, "data"));
     }
 
     /**
@@ -184,8 +186,7 @@ export class IncomeResource extends BaseResource {
      */
     async payoutMethods(): Promise<PayoutMethod[]> {
         const json = await this.core.request("GET", "/v1/payout/methods");
-        const list = json?.payoutMethods;
-        return Array.isArray(list) ? list.filter((x: any) => x && typeof x === "object").map((m: any) => new PayoutMethod(m)) : [];
+        return listItems(listBody(json, "payoutMethods").payoutMethods, PayoutMethod);
     }
 
     /**
@@ -195,7 +196,7 @@ export class IncomeResource extends BaseResource {
      */
     async payouts(blogUrl: string): Promise<Payout[]> {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/payout/`);
-        return Array.isArray(json?.data) ? json.data.filter((x: any) => x && typeof x === "object").map((p: any) => new Payout(p)) : [];
+        return listItems(sparseListBody(json, "data").data, Payout);
     }
 
     /**
@@ -209,7 +210,7 @@ export class IncomeResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogUrl}/payout/history/`, {
             params: { limit: options.limit, offset: cursor(options.offset) },
         });
-        return new PayoutHistoryResponse(json ?? {});
+        return new PayoutHistoryResponse(sparseListBody(json, "data"));
     }
 
     /**
@@ -219,6 +220,6 @@ export class IncomeResource extends BaseResource {
      */
     async defaultCurrency(): Promise<DefaultCurrency> {
         const json = await this.core.request("GET", "/v1/payment/default_currency", { anon: true });
-        return new DefaultCurrency(json ?? {});
+        return new DefaultCurrency(objectBody(json));
     }
 }

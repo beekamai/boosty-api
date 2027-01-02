@@ -3,7 +3,7 @@
 /*           create/update/delete/deferred_access — @verified by paths, write body @experimental. */
 import { BaseResource, apiPath } from "../http";
 import { Post, PostDraft, PostsResponse, type EditedPost, type NewPost } from "../types/post";
-import { listBody } from "../types/list";
+import { listBody, objectBody } from "../types/list";
 import { deferredAccessForm, editedPostForm, newPostForm, requireNumbers } from "../utils/post-form";
 import {
     DeferredAccess,
@@ -62,7 +62,7 @@ export class PostsResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogName}/post/${postId}`, {
             params: { comments_limit: options.commentsLimit, reply_limit: options.replyLimit },
         });
-        return new Post(json);
+        return new Post(objectBody(json));
     }
 
     /**
@@ -190,13 +190,14 @@ export class PostsResource extends BaseResource {
     /**
      * Update the deferred access settings of a post. Settings read with `getDeferredAccess` can be changed and passed back.
      * @experimental PUT /v1/blog/{blog}/post/{postId}/deferred_access, form body from the web client
+     * @returns the settings as Boosty answered them, null if it answered without them: read them again then.
      * @throws TypeError without price, applyTime, isCommentsDenied or a level, before anything is sent.
      */
     async updateDeferredAccess(
         blogName: string,
         postId: string,
         edited: EditedDeferredAccess
-    ): Promise<DeferredAccess> {
+    ): Promise<DeferredAccess | null> {
         const json = await this.core.request(
             "PUT",
             apiPath`/v1/blog/${blogName}/post/${postId}/deferred_access`,

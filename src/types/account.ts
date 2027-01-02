@@ -1,4 +1,6 @@
 import { BaseObject } from "./base";
+import type { Currency, SubscriptionLevel } from "./subscription";
+import type { BaseUser } from "./users";
 
 /** One logged-in device of the account (GET /v1/user/session/). */
 export class ActiveSession extends BaseObject {
@@ -26,16 +28,36 @@ export class ActiveSessionsResponse extends BaseObject {
     }
 }
 
-/** A page of the user's subscriptions (GET /v1/user/subscriptions); items are left untyped. */
+/** A blog the current user is subscribed to, or follows for free. Times are unix time, seconds. */
+export class UserSubscription extends BaseObject {
+    declare id: number;
+    /** Name of the level. */
+    declare name?: string;
+    declare levelId?: number;
+    declare subscriptionLevel?: SubscriptionLevel;
+    declare blog?: { blogUrl?: string; title?: string; coverUrl?: string; owner?: BaseUser; [key: string]: any };
+    declare price?: number;
+    declare currencyPrices?: Currency;
+    declare onTime?: number;
+    declare offTime?: number | null;
+    declare nextPayTime?: number | null;
+    declare isPaused?: boolean;
+    declare isSuspended?: boolean;
+    declare isArchived?: boolean;
+    declare isFeePaid?: boolean;
+    declare canBePaused?: boolean;
+}
+
+/** A page of the user's subscriptions (GET /v1/user/subscriptions). */
 export class SubscriptionsResponse extends BaseObject {
-    declare data: BaseObject[];
+    declare data: UserSubscription[];
     declare total?: number;
     declare offset?: number;
     declare limit?: number;
 
     constructor(data: Record<string, any> | null = {}) {
         super(data ?? {});
-        this.data = (Array.isArray(data?.data) ? data.data : []).filter((x: any) => x && typeof x === "object").map((s: any) => new BaseObject(s));
+        this.data = (Array.isArray(data?.data) ? data.data : []).filter((x: any) => x && typeof x === "object").map((s: any) => new UserSubscription(s));
     }
 }
 

@@ -1,5 +1,6 @@
 /* resources/targets.ts — blog goals ("targets"): list, read, create, edit, remove. */
 import { BaseResource, apiPath } from "../http";
+import { sparseListBody } from "../types/list";
 import { Target, TargetsResponse, type TargetType } from "../types/target";
 
 export interface TargetsListOptions {
@@ -17,7 +18,7 @@ export class TargetsResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/target/${blogName}/`, {
             params: { type: options.type, show_deleted: options.showDeleted },
         });
-        return new TargetsResponse(json);
+        return new TargetsResponse(sparseListBody(json, "data"));
     }
 
     /**

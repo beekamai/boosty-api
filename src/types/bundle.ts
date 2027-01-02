@@ -28,6 +28,18 @@ export class Bundle extends BaseObject {
     declare deletedAt?: number | null;
 }
 
+/** Settings of a bundle to save: all of them, as in the editor. */
+export interface EditedBundle {
+    title: string;
+    description: string;
+    /** 0 for a bundle that is not sold. */
+    price: number;
+    sorting: "new_first" | "old_first" | "manual";
+    hidden: boolean;
+    /** Id of an uploaded cover. */
+    thumbnailId?: string;
+}
+
 /** Posts of a bundle (`{ data: { bundleItems }, extra }`); the list is lifted to `data`. */
 export class BundlePostsResponse extends BaseObject {
     declare data: Post[];

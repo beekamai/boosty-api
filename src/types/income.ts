@@ -25,6 +25,7 @@ export class DonationSale extends BaseObject {
     /** Unix time, seconds. */
     declare createdAt?: number;
     declare isFeePaid?: boolean;
+    declare isCanceled?: boolean;
     declare user?: Payer;
 
     constructor(data: Record<string, any> = {}) {
@@ -33,14 +34,44 @@ export class DonationSale extends BaseObject {
     }
 }
 
-/** A paid post sale. Item fields were not seen live (the list was empty); read them via the index signature. */
-export class PostSale extends BaseObject {}
+/** What the sales of posts and bundles have in common. Fields come from the web client: the live lists were empty. */
+class ContentSale extends BaseObject {
+    declare amount?: number;
+    /** Unix time, seconds. */
+    declare createdAt?: number;
+    declare isFeePaid?: boolean;
+    declare user?: Payer;
 
-/** A bundle sale. Item fields were not seen live (the list was empty). */
-export class BundleSale extends BaseObject {}
+    constructor(data: Record<string, any> = {}) {
+        super(data);
+        if (data.user) this.user = new Payer(data.user);
+    }
+}
 
-/** A held payment. Item fields were not seen live (the list was empty). */
-export class BlogHold extends BaseObject {}
+/** A paid post sale. */
+export class PostSale extends ContentSale {
+    declare post?: { id: string; title?: string; promo?: Record<string, any> | null };
+}
+
+/** A bundle sale. */
+export class BundleSale extends ContentSale {
+    declare bundle?: { id: string; title?: string; promo?: Record<string, any> | null };
+}
+
+/** A held payment. Fields come from the web client: the live list was empty. */
+export class BlogHold extends BaseObject {
+    declare amount?: number;
+    declare status?: "new" | "approved" | "canceled" | (string & {});
+    /** Unix time, seconds. */
+    declare createdAt?: number;
+    declare moderatedAt?: number;
+    declare user?: Payer;
+
+    constructor(data: Record<string, any> = {}) {
+        super(data);
+        if (data.user) this.user = new Payer(data.user);
+    }
+}
 
 function items<T>(json: any, key: string, make: (d: any) => T): T[] {
     const list = json?.data?.[key];
@@ -131,9 +162,19 @@ export class BroadcastMessageStatsResponse extends BaseObject {
     }
 }
 
-/** Per-day or per-range paid sales counters. Item fields were not seen live (the lists were empty). */
+/** Paid posts or bundles that had sales in a range: the items themselves, not the sales. */
 export class SalesSeries extends BaseObject {
-    declare data: Record<string, any>[];
+    declare data: { id: string; title?: string; publishTime?: number; [key: string]: any }[];
+
+    constructor(json: Record<string, any> = {}) {
+        super(json);
+        this.data = Array.isArray(json?.data) ? json.data : [];
+    }
+}
+
+/** Days of the month (1-31) that had sales. */
+export class SalesDays extends BaseObject {
+    declare data: number[];
 
     constructor(json: Record<string, any> = {}) {
         super(json);
@@ -167,6 +208,11 @@ export class Payout extends BaseObject {
     declare priority?: number;
     declare isActive?: boolean;
     declare lastPayout?: LastPayout;
+
+    constructor(data: Record<string, any> = {}) {
+        super(data);
+        this.systemId ??= data.paySystem?.toLowerCase();
+    }
 }
 
 /** One finished or pending payout (GET /v1/blog/{blog}/payout/history/). */
@@ -178,7 +224,9 @@ export class PayoutHistoryItem extends BaseObject {
     declare currency?: string;
     declare status?: string;
     declare paySystem?: string;
+    /** `paySystem` in lower case, as the web client spells it. */
     declare systemId?: string;
+    /** Where the money went. Private. */
     declare destination?: string;
     /** Unix time, seconds. */
     declare updatedAt?: number;

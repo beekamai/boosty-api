@@ -1,6 +1,7 @@
 /* resources/search.ts — search over posts, blogs and tags. Blog search by name: `feed.searchBlogs`. */
 import { BaseResource, commaList } from "../http";
 import { SearchBlogsResponse } from "../types/blog";
+import { sparseListBody } from "../types/list";
 import { SearchPostsResponse, SearchTagsResponse } from "../types/search";
 
 export interface SearchPageOptions {
@@ -51,7 +52,7 @@ export class SearchResource extends BaseResource {
                 tags_ids: commaList(options.tagIds),
             },
         });
-        return new SearchPostsResponse(json);
+        return new SearchPostsResponse(sparseListBody(json, "data", "searchPosts"));
     }
 
     /**
@@ -77,7 +78,7 @@ export class SearchResource extends BaseResource {
                 to_ts: options.to,
             },
         });
-        return new SearchPostsResponse(json);
+        return new SearchPostsResponse(sparseListBody(json, "data", "searchPosts"));
     }
 
     /**
@@ -88,7 +89,7 @@ export class SearchResource extends BaseResource {
         const json = await this.core.request("GET", "/v1/search/blog/suggest/", {
             params: { search_query: query, limit: options.limit ?? 10, offset: options.offset },
         });
-        return new SearchBlogsResponse(json);
+        return new SearchBlogsResponse(sparseListBody(json, "data", "searchBlogs"));
     }
 
     /**
@@ -99,6 +100,6 @@ export class SearchResource extends BaseResource {
         const json = await this.core.request("GET", "/v1/search/feed/tag/", {
             params: { search_query: query, limit: options.limit ?? 10, offset: options.offset },
         });
-        return new SearchTagsResponse(json);
+        return new SearchTagsResponse(sparseListBody(json, "data", "searchTags"));
     }
 }

@@ -37,7 +37,9 @@ function fakeApi(body: unknown) {
     return { api: new API(http, new Auth(new MemoryResolver())), calls };
 }
 
-const ODD = [null, {}, { data: null }, { data: {} }, { data: { donationsSales: {} } }];
+/* Nothing to show, as opposed to an answer without the data. */
+const EMPTY = [{ data: null }, { data: {} }];
+const BROKEN = [null, {}, { error: "busy" }, { data: { items: [{ id: 1 }] } }, { data: { donationsSales: {}, postsSales: {}, bundlesSales: {}, holds: {}, dialogBroadcastMessagesStat: {} } }];
 
 describe("income lists", () => {
     test("donations: path, query and wrapping", async () => {
@@ -57,7 +59,7 @@ describe("income lists", () => {
     });
 
     test("unset options send no query", async () => {
-        const { api, calls } = fakeApi({});
+        const { api, calls } = fakeApi({ data: null });
         await api.income.donations("b");
         expect(calls[0].url.search).toBe("");
     });
@@ -91,8 +93,17 @@ describe("income lists", () => {
         expect(bc.data[0].data[0].type).toBe("text");
     });
 
-    test("odd bodies give empty lists", async () => {
-        for (const body of ODD) {
+    test("an empty answer is an empty list, a broken one is an error: an export must not stop halfway and call it done", async () => {
+        for (const body of BROKEN) {
+            const { income } = fakeApi(body).api;
+            for (const read of [
+                () => income.donations("b"), () => income.postSales("b"), () => income.bundleSales("b"), () => income.holds("b"), () => income.broadcastSales("b"),
+                () => income.payouts("b"), () => income.payoutHistory("b"), () => income.payoutMethods(), () => income.postSalesDays("b", 1),
+            ]) {
+                await expect(read()).rejects.toThrow("Unexpected Boosty response");
+            }
+        }
+        for (const body of EMPTY.slice(0, 1)) {
             const { api } = fakeApi(body);
             expect((await api.income.donations("b")).data).toEqual([]);
             expect((await api.income.postSales("b")).data).toEqual([]);
@@ -101,9 +112,9 @@ describe("income lists", () => {
             expect((await api.income.broadcastSales("b")).data).toEqual([]);
             expect((await api.income.postSalesByDate("b", 1, 2)).data).toEqual([]);
             expect(await api.income.payouts("b")).toEqual([]);
-            expect(await api.income.payoutMethods()).toEqual([]);
             expect((await api.income.payoutHistory("b")).data).toEqual([]);
         }
+        expect((await fakeApi(EMPTY[1]).api.income.donations("b")).data).toEqual([]);
     });
 });
 
@@ -118,7 +129,7 @@ describe("income list hygiene", () => {
     });
 
     test("empty id lists are left out instead of sent as key=", async () => {
-        const { api, calls } = fakeApi({});
+        const { api, calls } = fakeApi({ data: null });
         await api.income.postSales("b", { postIds: [] });
         await api.income.bundleSales("b", { bundleIds: [] });
         expect(calls.map((c) => c.url.search)).toEqual(["", ""]);
@@ -176,14 +187,14 @@ describe("payouts", () => {
     });
 
     test("blog names are encoded as one path segment", async () => {
-        const { api } = fakeApi({});
+        const { api } = fakeApi({ data: null });
         await expect(api.income.payouts("a/b")).rejects.toThrow(TypeError);
     });
 });
 
 describe("deprecated sales", () => {
     test("still posts the form to /v1/stat/sales/", async () => {
-        const { api, calls } = fakeApi({});
+        const { api, calls } = fakeApi({ data: null });
         await api.income.sales({ type: "donation", limit: 3 });
         expect(calls[0].method).toBe("POST");
         expect(calls[0].url.pathname).toBe("/v1/stat/sales/");
@@ -197,7 +208,7 @@ describe("income review guards", () => {
     });
 
     test("a null cursor sends no offset", async () => {
-        const { api, calls } = fakeApi({});
+        const { api, calls } = fakeApi({ data: null });
         await api.income.payoutHistory("b", { offset: null as any });
         await api.income.donations("b", { offset: null as any });
         expect(calls.map((c) => c.url.searchParams.has("offset"))).toEqual([false, false]);

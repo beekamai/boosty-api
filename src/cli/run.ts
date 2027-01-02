@@ -144,12 +144,13 @@ export async function runCli(argv: string[], deps: CliDeps = defaultDeps): Promi
         return 1;
     }
 
+    if (!force && savedTokens(file)) {
+        deps.out(`Already logged in: tokens are in ${file}. Pass --force to log in again`);
+        return 0;
+    }
+
     try {
         if (cookie === null) {
-            if (!force && savedTokens(file)) {
-                deps.out(`Already logged in: tokens are in ${file}. Pass --force to log in again`);
-                return 0;
-            }
             await deps.login({ authFile: file, force: true });
             deps.out(`Tokens saved to ${file}`);
             return 0;

@@ -141,7 +141,8 @@ export class EditedPost extends BaseObject {
             title: post.title,
             data: post.data,
             price: post.price,
-            teaser_data: post.teaser,
+            // The automatic background is Boosty's own: sent back, it would turn into a teaser picked by the author
+            teaser_data: post.teaser?.filter((block) => block.type === "text" || (block.type === "image" && block.rendition !== "teaser_auto_background")),
             tags: post.tags?.map((tag) => tag.title).join(","),
             deny_comments: post.isCommentsDenied,
             wait_video: post.isWaitingVideo,

@@ -1,5 +1,5 @@
 import type { API } from "../client";
-import { Video, PlayerUrl } from "../types/media-types";
+import { PlayerUrl, type PlayerUrlsSizeNames, type Video } from "../types/media-types";
 
 /** Decodes HTML entities found in the player's data-options attribute. */
 function decodeHtmlEntities(s: string): string {
@@ -13,35 +13,34 @@ function decodeHtmlEntities(s: string): string {
         .replace(/&amp;/g, "&");
 }
 
+/** The player names qualities its own way; Boosty's names are the ones in `PlayerUrlsSizeNames`. */
+const SIZE_NAMES: Record<string, PlayerUrlsSizeNames> = {
+    mobile: "tiny", lowest: "lowest", low: "low", sd: "medium", hd: "high", full: "full_hd", quad: "quad_hd", ultra: "ultra_hd",
+};
+
 /**
  * Extracts the list of available video sizes from the external player's HTML page (ok.ru).
  * Parses the embedded JSON `data-options` → flashvars.metadata.videos.
  */
 export async function getVideoSizes(api: API, name: string, content: Video): Promise<PlayerUrl[]> {
     const response = await fetch(content.url, {
-        headers: { "User-Agent": api.auth.headers["User-Agent"] ?? "", referer: `https://boosty.to/${name}` },
+        headers: { "User-Agent": api.auth.headers["User-Agent"] ?? "", referer: `https://boosty.to/${encodeURIComponent(name)}` },
     });
-    const playerHtml = await response.text();
+    if (!response.ok) throw new Error(`The video player answered ${response.status}`);
+    const options = /data-options="([^"]*)"/.exec(await response.text());
+    if (!options) throw new Error("data-options not found in player HTML");
 
-    const marker = "data-options=";
-    const ind = playerHtml.indexOf(marker);
-    if (ind === -1) throw new Error("data-options not found in player HTML");
-
-    /* After `data-options="` comes the attribute value up to the next quote. */
-    const doIndex = ind + marker.length + 1; // +1 — the attribute's opening quote
-    const endIndex = playerHtml.indexOf('"', doIndex);
-    if (endIndex === -1) throw new Error("Malformed data-options attribute in player HTML");
-
-    /* FIX: HTML entities (&quot; etc.) must be decoded before JSON.parse. */
-    const videoDataRaw = decodeHtmlEntities(playerHtml.slice(doIndex, endIndex));
-
-    let sizesList: Array<{ url: string; name: string }>;
+    let metadata: { videos?: { url?: string; name?: string }[]; hlsManifestUrl?: string };
     try {
-        const videoData = JSON.parse(videoDataRaw);
-        sizesList = JSON.parse(videoData.flashvars.metadata).videos;
+        /* HTML entities (&quot; etc.) must be decoded before JSON.parse. */
+        metadata = JSON.parse(JSON.parse(decodeHtmlEntities(options[1]!)).flashvars.metadata);
     } catch (e) {
         throw new Error(`Failed to parse video metadata: ${String(e)}`);
     }
+    if (!Array.isArray(metadata?.videos)) throw new Error("No videos in the player metadata: the video may be private or deleted");
 
-    return sizesList.map((size) => new PlayerUrl({ url: size.url, type: size.name }));
+    /* Like in the API, a quality that is not ready yet has an empty url. */
+    const sizes = metadata.videos.filter((size) => size?.url).map((size) => new PlayerUrl({ url: size.url, type: SIZE_NAMES[size.name ?? ""] ?? size.name }));
+    if (metadata.hlsManifestUrl) sizes.push(new PlayerUrl({ url: metadata.hlsManifestUrl, type: "hls" }));
+    return sizes;
 }

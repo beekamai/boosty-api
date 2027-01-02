@@ -55,7 +55,8 @@ export class UnsubscribeAnswer extends BaseObject {
     declare answerIds?: number[];
     /** Free-text answer. */
     declare other?: string;
-    /** The API spells it "isAnonimous". */
+    declare isAnonymous?: boolean;
+    /** The same, under the name Boosty used first. */
     declare isAnonimous?: boolean;
     /** Unix time, seconds. */
     declare onTime?: number;
