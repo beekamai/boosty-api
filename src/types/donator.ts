@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { DonatorUser } from "./users";
 
@@ -26,9 +27,9 @@ export class DonatorsResponse extends BaseObject {
     declare data: Donator[];
     declare extra?: DonatorsResponseExtra;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((d: any) => new Donator(d));
-        if (data.extra) this.extra = new DonatorsResponseExtra(data.extra);
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Donator);
+        if (data?.extra) this.extra = new DonatorsResponseExtra(data.extra);
     }
 }

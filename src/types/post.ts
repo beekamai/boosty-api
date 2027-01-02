@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { BlogUser } from "./users";
 import { Content, ContentItem } from "./content";
@@ -7,6 +8,7 @@ import { Poll } from "./poll";
 import { ReactionCounter, Reactions } from "./reactions";
 import { DonatorsResponse } from "./donator";
 import { TeaserContent } from "./teaser";
+import { DeferredAccess } from "./deferred-access";
 import { Counter } from "./counters";
 import { API } from "../client";
 import { renderText, Entity } from "../utils/post";
@@ -69,9 +71,13 @@ export class Post extends BaseObject {
     declare currencyDonations?: Currency;
     declare bundleIds?: string[];
     declare frame?: Record<string, any> | null;
+    declare hasAIContent?: boolean;
+    declare forbiddenChangeHasAIContent?: boolean;
 
     constructor(data: Record<string, any> = {}) {
-        super(data);
+        // `text` and `url` are computed below: assigning to a getter throws
+        const { text, url, ...fields } = data;
+        super(fields);
         // Instantiate the nested comment list so its items become Comment models.
         if (data.comments) this.comments = new CommentsResponse(data.comments);
     }
@@ -95,6 +101,16 @@ export class Post extends BaseObject {
     }
 }
 
+/** The unpublished post of a blog. There is one per blog. */
+export class PostDraft extends Post {
+    declare deferredAccess: DeferredAccess | null;
+
+    constructor(data: Record<string, any> = {}) {
+        super(data);
+        this.deferredAccess = data.deferredAccess ? new DeferredAccess(data.deferredAccess) : null;
+    }
+}
+
 export class PostsResponseExtra extends BaseObject {
     declare isLast?: boolean;
     declare offset?: string;
@@ -104,25 +120,72 @@ export class PostsResponse extends BaseObject {
     declare data?: Post[];
     declare extra?: PostsResponseExtra;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((p: any) => new Post(p));
-        if (data.extra) this.extra = new PostsResponseExtra(data.extra);
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Post);
+        if (data?.extra) this.extra = new PostsResponseExtra(data.extra);
     }
 }
 
+/** Full state of an existing post. It has no defaults: one would overwrite the price or reopen the comments. */
 export class EditedPost extends BaseObject {
-    title: string = "";
+    /**
+     * The state of a post as read from the API, with `changes` on top, named like the fields of this class.
+     * @throws TypeError for a post read without access (its body comes empty, and saving it would erase the text)
+     *   and for a change under another name, e.g. `publishTime` instead of `publish_time`.
+     */
+    static fromPost(post: Post, changes: Partial<EditedPost> = {}): EditedPost {
+        if (post.hasAccess === false) throw new TypeError("This post was read without access to its body: read it as the author");
+
+        const state: Record<string, unknown> = {
+            title: post.title,
+            data: post.data,
+            price: post.price,
+            teaser_data: post.teaser,
+            tags: post.tags?.map((tag) => tag.title).join(","),
+            deny_comments: post.isCommentsDenied,
+            wait_video: post.isWaitingVideo,
+            publish_time: post.publishTime,
+            advertiser_info: post.advertiserInfo,
+            // The API leaves the key out when there is no level
+            subscription_level_id: post.subscriptionLevel ? post.subscriptionLevel.id : null,
+            poll_id: post.poll?.id,
+            deny_reactions: post.reactionsDisabled,
+            is_showcase_visible: post.isShowcaseVisible,
+            has_ai_content: post.hasAIContent,
+            has_ai_content_by_moderator: undefined,
+            bundle_ids: post.bundleIds,
+        };
+        const unknown = Object.keys(changes).filter((key) => !(key in state));
+        if (unknown.length) throw new TypeError(`Unexpected ${unknown.join(", ")}: EditedPost has no such field`);
+
+        return new EditedPost({ ...state, ...changes });
+    }
+
+    declare title: string;
     declare data?: Content[];
-    price: number = 300;
+    declare price: number;
     declare teaser_data?: TeaserContent[];
-    tags: string = "";
-    deny_comments: boolean = false;
-    wait_video: boolean = false;
+    declare tags: string;
+    declare deny_comments: boolean;
+    declare wait_video: boolean;
     declare publish_time?: number;
     declare advertiser_info?: string;
+    /** `null` for no level. `posts.update` refuses to guess it. */
+    declare subscription_level_id?: number | null;
+    declare poll_id?: number;
+    declare deny_reactions?: boolean;
+    declare is_showcase_visible?: boolean;
+    declare has_ai_content?: boolean;
+    declare has_ai_content_by_moderator?: boolean;
+    declare bundle_ids?: string[];
 }
 
+/** A post to create. Fields left out get the defaults of the constructor, price 300 included. */
 export class NewPost extends EditedPost {
-    has_chat: boolean = false;
+    declare has_chat: boolean;
+
+    constructor(data: Record<string, any> = {}) {
+        super({ title: "", price: 300, tags: "", deny_comments: false, wait_video: false, has_chat: false, ...data });
+    }
 }

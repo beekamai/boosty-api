@@ -23,6 +23,7 @@ import { IncomeResource } from "./resources/income";
 import { StatsResource } from "./resources/stats";
 import { SearchResource } from "./resources/search";
 import { TargetsResource } from "./resources/targets";
+import { BundlesResource } from "./resources/bundles";
 
 /* Types for legacy aliases */
 import type { Post } from "./types/post";
@@ -56,6 +57,7 @@ export class API implements ApiCore {
     public readonly stats: StatsResource;
     public readonly search: SearchResource;
     public readonly targets: TargetsResource;
+    public readonly bundles: BundlesResource;
 
     /**
      * `new API()` reads `./auth.json` (anonymous if there is none); `new API({ auth })` takes an `Auth`
@@ -84,6 +86,7 @@ export class API implements ApiCore {
         this.stats = new StatsResource(this);
         this.search = new SearchResource(this);
         this.targets = new TargetsResource(this);
+        this.bundles = new BundlesResource(this);
     }
 
     /**
