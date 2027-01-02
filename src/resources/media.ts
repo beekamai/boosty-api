@@ -1,5 +1,6 @@
 /* resources/media.ts — blog media feed (photo/video/audio). */
 import { BaseResource, apiPath } from "../http";
+import { listBody } from "../types/list";
 import { MediaPostsResponse } from "../types/media";
 
 /**
@@ -27,6 +28,6 @@ export class MediaResource extends BaseResource {
                 offset: options.offset,
             },
         });
-        return new MediaPostsResponse(json);
+        return new MediaPostsResponse(listBody(json, "data", "mediaPosts"));
     }
 }

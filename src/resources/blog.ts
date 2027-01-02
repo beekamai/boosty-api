@@ -5,6 +5,7 @@ import { SubscribersResponse } from "../types/subscriber";
 import { SubscriptionLevel, SubscriptionLevelsResponse } from "../types/subscription";
 import { Poll, UnsubscribeAnswersResponse, VotersResponse } from "../types/poll";
 import { BlacklistResponse } from "../types/blacklist";
+import { listBody } from "../types/list";
 
 export interface SubscribersOptions {
     /** Sort field, e.g. "on_time". */
@@ -41,7 +42,7 @@ export class BlogResource extends BaseResource {
                 with_follow: options.withFollowers,
             },
         });
-        return new SubscribersResponse(json);
+        return new SubscribersResponse(listBody(json, "data"));
     }
 
     /**
@@ -50,12 +51,12 @@ export class BlogResource extends BaseResource {
      */
     async subscriptionLevels(
         blogName: string,
-        options: { showFreeLevel?: boolean } = {}
+        options: { showFreeLevel?: boolean; showDeleted?: boolean } = {}
     ): Promise<SubscriptionLevelsResponse> {
         const json = await this.core.request("GET", apiPath`/v1/blog/${blogName}/subscription_level/`, {
-            params: { show_free_level: options.showFreeLevel },
+            params: { show_free_level: options.showFreeLevel, show_deleted: options.showDeleted },
         });
-        return new SubscriptionLevelsResponse(json);
+        return new SubscriptionLevelsResponse(listBody(json, "data"));
     }
 
     /**
@@ -140,6 +141,6 @@ export class BlogResource extends BaseResource {
         const json = await this.core.request("GET", `/v1/blacklist/`, {
             params: { blog_url: blogName },
         });
-        return new BlacklistResponse(json);
+        return new BlacklistResponse(listBody(json, "data"));
     }
 }

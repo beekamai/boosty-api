@@ -23,7 +23,7 @@ side (sales, donations, holds, payouts). It does not wrap every route the Boosty
 
 ### Features
 
-- 📦 **Resource namespaces** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`.
+- 📦 **Resource namespaces** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`, `api.bundles`.
 - 📊 **Creator dashboard** — `api.stats` and `api.income` read everything the Boosty statistics and payouts pages show.
 - 🔓 **Anonymous mode** — public posts/comments/profile work without a token.
 - 🔐 **Easy auth** — `npx boosty-api login` (browser or a pasted Cookie header), `Auth.fromTokens` for servers; tokens refresh before expiry and after a 401.
@@ -109,8 +109,8 @@ returns the current set at any time.
 
 | Namespace | Methods (selected) | Status |
 |---|---|---|
-| `posts` | `list` `get` `create` `update` `delete` `getDeferredAccess` `updateDeferredAccess` | ✅ reads / 🟡 writes |
-| `comments` | `list` `replies` (by the parent's `intId`) `create` `react` `removeReaction` `like` `unlike` | ✅ list, replies / 🟡 rest |
+| `posts` | reads: `list` `get` `getDraft` `getDeferredAccess`; writes: `create` `update` `delete` `pin` `unpin` `saveDraft` `deleteDraft` `publishDraft` `updateDeferredAccess` `deleteDeferredAccess` | ✅ reads / 🟡 writes |
+| `comments` | `list` `replies` (by the parent's `intId`) `create` `update` `delete` `restore` `react` `removeReaction` `like` `unlike` | ✅ list, replies / 🟡 rest |
 | `blog` | `profile` `subscribers` `subscriptionLevels` `subscriptionLevel` `blacklist` `unsubscribeReasons` `poll` `pollVoters` | ✅ / 🟡 polls |
 | `user` | reads: `current` `subscriptions` `sessions` `notificationSettings` `paymentCards` `availableBlogCurrencies`; writes: `updateProfile` `updateNotificationSetting` `updateDialogSettings` `setLocale` `endSessions` | ✅ reads / 🟡 writes |
 | `media` | `list` (media_album; `type`: `all` `image` `video` `audio`) | ✅ |
@@ -121,6 +121,7 @@ returns the current set at any time.
 | `income` | `postSales` `donations` `bundleSales` `holds` `broadcastSales` `postSalesByDate` `postSalesDays` `bundleSalesByDate` `bundleSalesDays` `payoutMethods` `payouts` `payoutHistory` `defaultCurrency` | ✅ |
 | `stats` | `summary` `metrics` `charts` `events` `visits` `paymentSources` `referrals` `referralUsers` `searchUsers` `reportInfo` `report` `post` | ✅ / 🟡 `post` |
 | `targets` | reads: `list` `get`; writes: `createMoney` `createSubscribers` `edit` `remove` | ✅ reads / 🟡 writes |
+| `bundles` | `list` `get` `posts` | ✅ |
 
 Sales lists sort with `order: "gt"` (newest or largest first) or `"lt"`. `income.sales` is deprecated: the web client does not call it. `stats.report` builds a new report file on
 every call, `reportInfo` returns the last one. Donation payers and payout data include e-mail addresses
@@ -179,6 +180,20 @@ const dialogId = probe.id ?? (await api.messaging.createDialog(userId)).id;
 await api.messaging.sendMessage(dialogId, buildMessage(["Here is your link:", { link: url }]));
 ```
 
+**Edit a post.** The Boosty editor saves the whole post every time. `EditedPost.fromPost` does the same: the post as you
+read it, with your changes on top:
+
+```ts
+import { EditedPost } from "boosty-api";
+
+const post = await api.posts.get(blog, postId);
+await api.posts.update(blog, postId, EditedPost.fromPost(post, { title: "New title" }));
+```
+
+Without `title`, `price`, `tags`, `deny_comments` or `subscription_level_id` (`null` for no level) the call throws `TypeError` and sends
+nothing: a lost price or level would open a paid post to everyone. Writes to posts are experimental, so try them on
+a test post first.
+
 **Creator statistics and income** — numbers from the dashboard, timestamps in Unix seconds:
 
 ```ts
@@ -235,6 +250,10 @@ try {
 }
 ```
 
+A successful response without its list (an empty body, an HTML stub, a changed schema) throws `TypeError` in
+`blog.subscribers`, `blog.blacklist`, `posts.list` and the other lists of posts, comments, media, dialogs and bundles, `feed.posts` included, search not.
+An empty array therefore means that Boosty sent an empty list, and it is safe to sync access by it.
+
 Ids go into request paths as single encoded segments. An id that is empty, `.` or `..`, or contains `/` or
 `\` throws `TypeError` before any request is sent. When you call `api.request` with values you did not write
 yourself, build the path with `apiPath`:
@@ -274,7 +293,8 @@ src/
   http.ts         HTTPClient (native fetch), RequestOptions, ApiCore, BaseResource, BoostyError
   auth/           Auth, AuthData, File- and MemoryAuthDataResolver
   cli.ts, cli/    the `boosty-api login` command
-  resources/      posts, comments, blog, user, media, social, feed, messaging, income
+  resources/      posts, comments, blog, user, media, social, feed, messaging, income,
+                  stats, search, targets, bundles
   types/          models (extend BaseObject; fields use `declare`)
   utils/          logging, post (renderText), video (getVideoSizes), browser_login (Puppeteer), message (textBlock, linkBlock, buildMessage), consts
 examples/         demo.ts, login.ts
@@ -313,7 +333,7 @@ MIT.
 
 ### Возможности
 
-- 📦 **Resource-неймспейсы** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`.
+- 📦 **Resource-неймспейсы** — `api.posts`, `api.comments`, `api.blog`, `api.user`, `api.media`, `api.social`, `api.feed`, `api.search`, `api.messaging`, `api.income`, `api.stats`, `api.targets`, `api.bundles`.
 - 📊 **Кабинет автора** — `api.stats` и `api.income` читают всё, что показывают страницы статистики и выплат Boosty.
 - 🔓 **Анонимный режим** — публичные посты/комментарии/профиль работают без токена.
 - 🔐 **Простой вход** — `npx boosty-api login` (браузер или вставленный заголовок Cookie), `Auth.fromTokens` для серверов; токены обновляются до истечения и после 401.
@@ -404,8 +424,8 @@ const api = new API({ auth });
 
 | Неймспейс | Методы (выборочно) | Статус |
 |---|---|---|
-| `posts` | `list` `get` `create` `update` `delete` `getDeferredAccess` `updateDeferredAccess` | ✅ чтение / 🟡 запись |
-| `comments` | `list` `replies` (по `intId` родителя) `create` `react` `removeReaction` `like` `unlike` | ✅ list, replies / 🟡 остальное |
+| `posts` | чтение: `list` `get` `getDraft` `getDeferredAccess`; запись: `create` `update` `delete` `pin` `unpin` `saveDraft` `deleteDraft` `publishDraft` `updateDeferredAccess` `deleteDeferredAccess` | ✅ чтение / 🟡 запись |
+| `comments` | `list` `replies` (по `intId` родителя) `create` `update` `delete` `restore` `react` `removeReaction` `like` `unlike` | ✅ list, replies / 🟡 остальное |
 | `blog` | `profile` `subscribers` `subscriptionLevels` `subscriptionLevel` `blacklist` `unsubscribeReasons` `poll` `pollVoters` | ✅ / 🟡 опросы |
 | `user` | чтение: `current` `subscriptions` `sessions` `notificationSettings` `paymentCards` `availableBlogCurrencies`; запись: `updateProfile` `updateNotificationSetting` `updateDialogSettings` `setLocale` `endSessions` | ✅ чтение / 🟡 запись |
 | `media` | `list` (media_album; `type`: `all` `image` `video` `audio`) | ✅ |
@@ -416,6 +436,7 @@ const api = new API({ auth });
 | `income` | `postSales` `donations` `bundleSales` `holds` `broadcastSales` `postSalesByDate` `postSalesDays` `bundleSalesByDate` `bundleSalesDays` `payoutMethods` `payouts` `payoutHistory` `defaultCurrency` | ✅ |
 | `stats` | `summary` `metrics` `charts` `events` `visits` `paymentSources` `referrals` `referralUsers` `searchUsers` `reportInfo` `report` `post` | ✅ / 🟡 `post` |
 | `targets` | чтение: `list` `get`; запись: `createMoney` `createSubscribers` `edit` `remove` | ✅ чтение / 🟡 запись |
+| `bundles` | `list` `get` `posts` | ✅ |
 
 Списки продаж сортируются `order: "gt"` (сначала новые или крупные) или `"lt"`. `income.sales` устарел: веб-клиент его не вызывает. `stats.report` при каждом вызове собирает новый файл
 отчёта, `reportInfo` возвращает последний. В донатах и выплатах есть e-mail плательщиков и суммы —
@@ -475,6 +496,20 @@ const dialogId = probe.id ?? (await api.messaging.createDialog(userId)).id;
 await api.messaging.sendMessage(dialogId, buildMessage(["Ваша ссылка:", { link: url }]));
 ```
 
+**Правка поста.** Редактор Boosty каждый раз сохраняет пост целиком. `EditedPost.fromPost` делает так же: берёт
+прочитанный пост и накладывает ваши правки:
+
+```ts
+import { EditedPost } from "boosty-api";
+
+const post = await api.posts.get(blog, postId);
+await api.posts.update(blog, postId, EditedPost.fromPost(post, { title: "Новый заголовок" }));
+```
+
+Без `title`, `price`, `tags`, `deny_comments` или `subscription_level_id` (`null`, если уровня нет) вызов бросает `TypeError` и ничего не
+отправляет: потерянная цена или уровень открыли бы платный пост всем. Запись постов экспериментальная, сначала
+проверьте её на тестовом посте.
+
 **Статистика и доход автора** — цифры из кабинета, время в Unix-секундах:
 
 ```ts
@@ -531,6 +566,10 @@ try {
 }
 ```
 
+Успешный ответ без списка (пустое тело, HTML-заглушка, изменившаяся схема) бросает `TypeError` в `blog.subscribers`,
+`blog.blacklist`, `posts.list` и остальных списках постов, комментариев, медиа, диалогов и наборов, включая `feed.posts`, но не поиск. Значит, пустой
+массив приходит, только когда Boosty прислал пустой список, и по нему можно сверять доступ.
+
 Id подставляются в путь запроса как один закодированный сегмент. Пустой id, `.` или `..`, а также id с `/` или
 `\` бросают `TypeError` ещё до отправки запроса. Если вызываете `api.request` со значениями, которые писали не
 вы, собирайте путь через `apiPath`:
@@ -571,7 +610,8 @@ src/
   http.ts         HTTPClient (нативный fetch), RequestOptions, ApiCore, BaseResource, BoostyError
   auth/           Auth, AuthData, File- и MemoryAuthDataResolver
   cli.ts, cli/    команда `boosty-api login`
-  resources/      posts, comments, blog, user, media, social, feed, messaging, income
+  resources/      posts, comments, blog, user, media, social, feed, messaging, income,
+                  stats, search, targets, bundles
   types/          модели (наследуют BaseObject; поля через `declare`)
   utils/          logging, post (renderText), video (getVideoSizes), browser_login (Puppeteer), message (textBlock, linkBlock, buildMessage), consts
 examples/         demo.ts, login.ts

@@ -2,6 +2,7 @@
 /* The whole module is @experimental: paths reconstructed from the web client, need verification on traffic. */
 import { BaseResource, apiPath } from "../http";
 import { Dialog, DialogsResponse, DialogWithUser, MessagesResponse } from "../types/messaging";
+import { listBody } from "../types/list";
 import { NotificationsResponse } from "../types/notification";
 
 export class MessagingResource extends BaseResource {
@@ -13,7 +14,7 @@ export class MessagingResource extends BaseResource {
         const json = await this.core.request("GET", `/v1/dialog/`, {
             params: { limit: options.limit, offset: options.offset },
         });
-        return new DialogsResponse(json);
+        return new DialogsResponse(listBody(json, "data"));
     }
 
     /**
@@ -34,7 +35,7 @@ export class MessagingResource extends BaseResource {
      */
     async createDialog(userId: number | string): Promise<Dialog> {
         const json = await this.core.request("POST", `/v1/dialog/`, { form: { user_id: userId } });
-        return new Dialog(json);
+        return new Dialog(json ?? {});
     }
 
     /**
@@ -48,7 +49,7 @@ export class MessagingResource extends BaseResource {
         const json = await this.core.request("GET", apiPath`/v1/dialog/${dialogId}/message/`, {
             params: { limit: options.limit, offset: options.offset },
         });
-        return new MessagesResponse(json);
+        return new MessagesResponse(listBody(json, "data"));
     }
 
     /**

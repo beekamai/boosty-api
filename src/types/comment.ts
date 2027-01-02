@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { Commentator } from "./users";
 import { Reactions, Reacted, ReactionCounter } from "./reactions";
@@ -34,10 +35,10 @@ export class RepliesResponse extends BaseObject {
     declare data: Reply[];
     declare extra: RepliesResponseExtra;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((r: any) => new Reply(r));
-        this.extra = new RepliesResponseExtra(data.extra ?? {});
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Reply);
+        this.extra = new RepliesResponseExtra(data?.extra ?? {});
     }
 }
 
@@ -75,9 +76,9 @@ export class CommentsResponse extends BaseObject {
     declare data: Comment[];
     declare extra: CommentsResponseExtra;
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((c: any) => new Comment(c));
-        this.extra = new CommentsResponseExtra(data.extra ?? {});
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, Comment);
+        this.extra = new CommentsResponseExtra(data?.extra ?? {});
     }
 }

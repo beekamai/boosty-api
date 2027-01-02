@@ -1,3 +1,4 @@
+import { listItems } from "./list";
 import { BaseObject } from "./base";
 import { TeaserContent } from "./teaser";
 
@@ -36,8 +37,8 @@ export class SubscriptionLevel extends BaseObject {
 export class SubscriptionLevelsResponse extends BaseObject {
     declare data: SubscriptionLevel[];
 
-    constructor(data: Record<string, any> = {}) {
-        super(data);
-        this.data = (data.data ?? []).map((l: any) => new SubscriptionLevel(l));
+    constructor(data: Record<string, any> | null = {}) {
+        super(data ?? {});
+        this.data = listItems(data?.data, SubscriptionLevel);
     }
 }

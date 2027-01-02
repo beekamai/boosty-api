@@ -26,7 +26,8 @@ function setup() {
     const http: HTTPClient = {
         request: async (url, options) => {
             calls.push({ method: options.method ?? "GET", url: new URL(url) });
-            return new Response("{}", { status: 200 });
+            /* List endpoints refuse a body without their list. */
+            return Response.json({ data: url.includes("/media_album/") ? { mediaPosts: [] } : url.includes("/bundle/") ? { bundles: [], bundleItems: [], bundle: {} } : [] });
         },
     };
     return { api: new API(http, new Auth(new MemoryResolver())), calls };
@@ -35,22 +36,38 @@ function setup() {
 /* Ids that are encoded into one segment; ids with "/" or "\" are rejected outright (see the last test). */
 const HOSTILE = ["a?b=c", "a#b", "%2e%2e", "%2F", "..x", "a b&c"];
 
+const POST = { title: "t", price: 0, tags: "", deny_comments: false, subscription_level_id: null } as EditedPost;
+const DEFERRED = { price: 0, applyTime: 1, isCommentsDenied: false, subscriptionLevelId: null } as EditedDeferredAccess;
+
 /* [name, call with every id = v, path template where {} is the encoded id] */
 const CASES: [string, (api: API, v: string) => Promise<unknown>, string][] = [
     ["posts.list", (a, v) => a.posts.list(v), "/v1/blog/{}/post/"],
     ["posts.get", (a, v) => a.posts.get(v, v), "/v1/blog/{}/post/{}"],
-    ["posts.create", (a, v) => a.posts.create(v, { title: "t" } as NewPost), "/v1/blog/{}/post/"],
-    ["posts.update", (a, v) => a.posts.update(v, v, { title: "t" } as EditedPost), "/v1/blog/{}/post/{}"],
+    ["posts.create", (a, v) => a.posts.create(v, { title: "t", price: 0 } as NewPost), "/v1/blog/{}/post/"],
+    ["posts.update", (a, v) => a.posts.update(v, v, POST), "/v1/blog/{}/post/{}"],
     ["posts.delete", (a, v) => a.posts.delete(v, v), "/v1/blog/{}/post/{}"],
     ["posts.getDeferredAccess", (a, v) => a.posts.getDeferredAccess(v, v), "/v1/blog/{}/post/{}/deferred_access"],
     [
         "posts.updateDeferredAccess",
-        (a, v) => a.posts.updateDeferredAccess(v, v, {} as EditedDeferredAccess),
+        (a, v) => a.posts.updateDeferredAccess(v, v, DEFERRED),
         "/v1/blog/{}/post/{}/deferred_access",
     ],
+    ["posts.deleteDeferredAccess", (a, v) => a.posts.deleteDeferredAccess(v, v), "/v1/blog/{}/post/{}/deferred_access"],
+    ["posts.pin", (a, v) => a.posts.pin(v, v), "/v1/blog/{}/post/{}/pin"],
+    ["posts.unpin", (a, v) => a.posts.unpin(v, v), "/v1/blog/{}/post/{}/pin"],
+    ["posts.getDraft", (a, v) => a.posts.getDraft(v), "/v1/blog/{}/post_draft"],
+    ["posts.saveDraft", (a, v) => a.posts.saveDraft(v, POST, { deferredAccess: null }), "/v1/blog/{}/post_draft"],
+    ["posts.deleteDraft", (a, v) => a.posts.deleteDraft(v), "/v1/blog/{}/post_draft"],
+    ["posts.publishDraft", (a, v) => a.posts.publishDraft(v), "/v1/blog/{}/post_draft/publish/"],
+    ["bundles.list", (a, v) => a.bundles.list(v), "/v1/blog/{}/bundle/"],
+    ["bundles.get", (a, v) => a.bundles.get(v, v), "/v1/blog/{}/bundle/{}"],
+    ["bundles.posts", (a, v) => a.bundles.posts(v, v), "/v1/blog/{}/bundle/{}/post/"],
     ["comments.list", (a, v) => a.comments.list(v, v), "/v1/blog/{}/post/{}/comment/"],
     ["comments.replies", (a, v) => a.comments.replies(v, v, 1), "/v1/blog/{}/post/{}/comment/"],
     ["comments.create", (a, v) => a.comments.create(v, v, []), "/v1/blog/{}/post/{}/comment/"],
+    ["comments.update", (a, v) => a.comments.update(v, v, v, []), "/v1/blog/{}/post/{}/comment/{}"],
+    ["comments.delete", (a, v) => a.comments.delete(v, v, v), "/v1/blog/{}/post/{}/comment/{}"],
+    ["comments.restore", (a, v) => a.comments.restore(v, v, v), "/v1/blog/{}/post/{}/comment/{}/restore"],
     ["comments.like", (a, v) => a.comments.like(v, v, v), "/v1/blog/{}/post/{}/comment/{}/reaction"],
     ["comments.unlike", (a, v) => a.comments.unlike(v, v, v), "/v1/blog/{}/post/{}/comment/{}/reaction"],
     ["blog.profile", (a, v) => a.blog.profile(v), "/v1/blog/{}"],
